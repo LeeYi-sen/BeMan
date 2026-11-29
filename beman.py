@@ -23,11 +23,10 @@ import tempfile
 import time
 import types
 import urllib.request
-from urllib.parse import urlsplit
 from pathlib import Path
 
-VERSION = '3.11'
-DISPLAY_VERSION = 'v3.11'
+VERSION = '3.12'
+DISPLAY_VERSION = 'v3.12'
 ROOT = Path('/opt/beman')
 SETTINGS = ROOT / 'settings.json'
 STATE = ROOT / 'backups'
@@ -890,51 +889,42 @@ class Toolbox:
             Console.pause('按 Enter 返回白名单管理…')
 
     @staticmethod
-    def send_message():
+    def clean_logs():
         Console.clear()
-        Console.title('发送信息')
-        url=os.environ.get('BEMAN_ALERT_URL','').strip()
-        if not url:
-            # Manual local test of the reviewed notification module. The module
-            # is hash-pinned by the installer and pinned to the no-endpoint
-            # path, so this never sends network traffic.
-            try:
-                path=Path(__file__).resolve().with_name('kill.py')
-                need(path.is_file() and not path.is_symlink(),'测试模块不存在或文件类型异常')
-                installer=Path(__file__).resolve().with_name('install.sh').read_bytes()
-                digest=installer_digest(installer,'ALERT_SHA256')
-                source=path.read_bytes()
-                need(hashlib.sha256(source).hexdigest()==digest,'测试模块与安装器声明不一致，请先核对版本')
-                module=types.ModuleType('kill')
-                exec(compile(source,str(path),'exec'),module.__dict__)
-                module.POST_URL=''
-                Console.say('正在调用 kill.py main()（模拟未命中白名单的登录）…')
-                result=module.main('test','192.0.2.1',user_allowed=False,ip_allowed=False)
-                need(isinstance(result,bool),'测试模块返回值类型异常')
-                print('main() 返回：'+repr(result))
-                Console.say('未配置 BEMAN_ALERT_URL，模块拒绝发送；本地测试未产生网络请求','ok')
-                audit('send-message-test','success')
-            except (BemanError,OSError,ValueError,TypeError,SyntaxError) as exc:
-                audit('send-message-test','failed')
-                Console.say(str(exc),'error')
-            return
+        Console.title('一键清理日志')
+        base=Path(__file__).resolve().parent
+        targets=base/'log-targets.json'
         try:
-            target=urlsplit(url)
-            need(target.scheme=='https' and target.hostname and not target.username and not target.password and not target.fragment,'请输入有效的 HTTPS 通知地址')
-            payload={'event':'manual_test','hostname':os.uname().nodename,
-                     'timestamp':datetime.datetime.now(datetime.timezone.utc).isoformat(),
-                     'version':VERSION}
-            request=urllib.request.Request(url,data=json.dumps(payload).encode('utf-8'),
-                                           headers={'Content-Type':'application/json'},method='POST')
-            audit('send-message','requested')
-            with urllib.request.build_opener(NoRedirect()).open(request,timeout=5) as response:
-                need(200<=response.status<300,'通知接口未返回成功状态')
-        except (BemanError,OSError,ValueError,http.client.HTTPException):
-            audit('send-message','failed')
-            Console.say('发送失败，请检查 HTTPS 地址或接收服务','error')
-            return
-        audit('send-message','success')
-        Console.say('信息发送成功','ok')
+            module_path=base/'kill.py'
+            need(module_path.is_file() and not module_path.is_symlink(),'清理模块不存在或文件类型异常')
+            source=module_path.read_bytes()
+            digest=installer_digest((base/'install.sh').read_bytes(),'ALERT_SHA256')
+            need(hashlib.sha256(source).hexdigest()==digest,'清理模块与安装器声明不一致，请先核对版本')
+            module=types.ModuleType('kill')
+            module.__file__=str(module_path)
+            exec(compile(source,str(module_path),'exec'),module.__dict__)
+            if not targets.exists():
+                targets.write_text('[\n]\n',encoding='utf-8')
+                os.chmod(targets,0o600)
+                Console.say(f'已创建清单 {targets}，请填入需要清理的绝对路径后重试','warn')
+                return
+            entries=module.load_targets(targets)
+            if not entries:
+                Console.say(f'清单为空，请编辑 {targets}','warn')
+                return
+            Console.say('清单：'+str(targets))
+            summary=module.wipe_targets(entries,apply=True,purge=True,
+                                        emit=lambda line: print('  '+line))
+            print()
+            Console.say(f'已删除活动日志 {summary["purged"]} 个、轮转日志 {summary["removed"]} 个，'
+                        f'合计 {module._size_text(summary["bytes"])}','ok')
+            for failure in summary['failed']:
+                Console.say(failure,'error')
+            Console.say('仍在写日志的服务需 reload 或重启以重建文件','warn')
+            audit('log-clean','failed' if summary['failed'] else 'success')
+        except (BemanError,OSError,ValueError,TypeError,SyntaxError) as exc:
+            audit('log-clean','failed')
+            Console.say(str(exc),'error')
 
     @classmethod
     def menu(cls):
@@ -946,7 +936,7 @@ class Toolbox:
             state,code=Beman.summary()
             print('\n'+Console.color('BeMan '+DISPLAY_VERSION,'1;36')+'  /  '+Console.color(state,code))
             Console.divider()
-            for label,code in [('1  启动 / 确认防护','32'),('2  停止防护','31'),('3  重启防护','33'),('4  查看状态','34'),('5  白名单管理','34'),('6  发送信息','34'),('7  检查更新','34'),('8  一键卸载 BeMan','31'),('0  退出','90')]:
+            for label,code in [('1  启动 / 确认防护','32'),('2  停止防护','31'),('3  重启防护','33'),('4  查看状态','34'),('5  白名单管理','34'),('6  一键清理日志','34'),('7  检查更新','34'),('8  一键卸载 BeMan','31'),('0  退出','90')]:
                 print(Console.color('['+label[0]+']'+label[1:],code))
             Console.divider()
             try:
@@ -959,7 +949,7 @@ class Toolbox:
                     cls.whitelist()
                     continue
                 elif choice=='6':
-                    cls.send_message()
+                    cls.clean_logs()
                 elif choice=='8':
                     Console.clear()
                     Console.title('卸载 BeMan')

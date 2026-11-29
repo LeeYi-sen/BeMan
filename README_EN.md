@@ -33,7 +33,7 @@ Non-root users can run `sudo beman`. Preserve SSH_CONNECTION when starting or co
 | 3 | Restart protection |
 | 4 | Show status |
 | 5 | Manage allowlist |
-| 6 | Send message |
+| 6 | One-click log cleanup |
 | 7 | Check for updates (install newer releases automatically) |
 | 8 | Uninstall BeMan (keep SSH) |
 | 0 | Exit |
@@ -55,9 +55,9 @@ Shortcut commands:
 
 For initial activation or changed rules, keep the old session open. Establish a **new public-key SSH session** from an allowed IP using an allowed user, and run start again to confirm. The fixed 300-second timeout attempts rollback if not confirmed. Do not rely on the timer as your only recovery channel or reboot before confirmation. If login fails, run stop from the old session or local console. Stopping does not override other system access restrictions or disconnect existing SSH sessions.
 
-### Send message (item 6)
+### One-click log cleanup (item 6)
 
-Send a manual_test HTTPS POST to BEMAN_ALERT_URL with hostname, UTC time and program version. No submenu or original login records are sent. When no endpoint is configured, invoke kill.py main() locally with a simulated non-whitelisted login, print its actual return value, and send no network traffic; the module is loaded only when its SHA256 matches ALERT_SHA256 in the installer, so a changed module stops the test.
+Menu item 6 reads /opt/beman/log-targets.json, immediately overwrites active logs and removes rotated or compressed ones (equivalent to kill.py clean --purge over the list), with no second confirmation. A missing list is created empty; an empty list prompts for editing; paths outside the list are never touched. Services still writing to removed logs must be reloaded or restarted to recreate them. Use the command line with --journal-size to cap the systemd journal.
 
 ### Log query commands
 
@@ -169,7 +169,7 @@ BeMan manages standard Ubuntu/Debian OpenSSH configurations. Existing Match, All
 
 Startup checks are local diagnostics, not independent proof against root tampering. System audit logs and the global runtime install lock are retained; unknown files are not deleted. v3.0 passed real Ubuntu 24.04 ARM64 acceptance, including rollback across reboot; other systems and architectures require separate validation.
 
-Versioning: the current release is v3.11 (internal comparison value 3.11). Major versions are integers (1, 2, 3); minor versions use integer components (1.1, 1.2, 1.10). Increment the version for every release, keeping VERSION in beman.py and BEMAN_VERSION in install.sh identical. Release contents are immutable for a given version. Compare integer components and reject downgrades by default. SHA256 is internal integrity metadata for both beman.py and the standalone kill.py module, which provides both the HTTPS alert entry point main() and the JSON-driven clean subcommand that truncates active logs, removes rotated ones, and removes active logs too with --purge. It has no automatic login trigger; menu item 6 offers a local invocation test, and BEMAN_ALERT_URL supplies the optional manual HTTPS endpoint. Legacy installations without a numeric version can migrate once; no extra version file is needed.
+Versioning: the current release is v3.12 (internal comparison value 3.12). Major versions are integers (1, 2, 3); minor versions use integer components (1.1, 1.2, 1.10). Increment the version for every release, keeping VERSION in beman.py and BEMAN_VERSION in install.sh identical. Release contents are immutable for a given version. Compare integer components and reject downgrades by default. SHA256 is internal integrity metadata for both beman.py and the standalone kill.py module, which provides the HTTPS alert entry point main() and the JSON-driven clean subcommand; menu item 6 runs clean --purge over the list. The alert has no automatic login trigger and no menu entry; BEMAN_ALERT_URL still supplies the optional manual HTTPS endpoint. Legacy installations without a numeric version can migrate once; no extra version file is needed.
 
 Interactive menus clear the terminal and separate user, IP and action sections. Operation results remain visible until Enter is pressed. Non-interactive commands do not clear the terminal.
 
