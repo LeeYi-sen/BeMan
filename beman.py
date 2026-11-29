@@ -25,8 +25,8 @@ import types
 import urllib.request
 from pathlib import Path
 
-VERSION = '3.14'
-DISPLAY_VERSION = 'v3.14'
+VERSION = '3.15'
+DISPLAY_VERSION = 'v3.15'
 ROOT = Path(__file__).resolve().parent
 SETTINGS = ROOT / 'settings.json'
 STATE = ROOT / 'backups'
@@ -45,7 +45,7 @@ MANIFEST = ROOT/'manifest.json'
 def manifest_data():
     # An inventory, not a user-editable list of paths to delete.
     return {'schema':1,'version':VERSION,
-            'files':['beman.py','kill.py','install.sh','settings.json','manifest.json',
+            'files':['beman.py','kill.py','install.sh','settings.json','manifest.json','log-targets.json',
                      'backups/operation.lock','backups/ssh-policy.json',
                      'backups/ssh-pending.json','backups/settings-before-simplification.json'],
             'external':[str(BIN),str(POLICY),str(UNIT_DIR/(ROLLBACK+'.service')),
@@ -1030,7 +1030,7 @@ class Beman:
                 logs=ROOT/'logs'; cache=ROOT/'__pycache__'
                 for directory in (logs,cache):
                     need(not directory.is_symlink() and (not directory.exists() or directory.is_dir()),'目录异常：'+str(directory))
-                files=[ROOT/'install.sh',ROOT/'kill.py',SETTINGS,MANIFEST,STATE/'settings-before-simplification.json',STATE/'operation.lock',SSHGuard.META,SSHGuard.PENDING,logs/'beman.log',ROOT/'.beman.py.new']
+                files=[ROOT/'install.sh',ROOT/'kill.py',SETTINGS,MANIFEST,ROOT/'log-targets.json',STATE/'settings-before-simplification.json',STATE/'operation.lock',SSHGuard.META,SSHGuard.PENDING,logs/'beman.log',ROOT/'.beman.py.new']
                 if cache.is_dir(): files.extend(p for p in cache.iterdir() if CacheMaintenance.CACHE_NAME.fullmatch(p.name))
                 for path in files:
                     need(not path.is_symlink() and (not path.exists() or path.is_file()),'文件异常：'+str(path))

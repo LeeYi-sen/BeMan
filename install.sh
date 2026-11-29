@@ -6,8 +6,8 @@ umask 077
 # 官方发布地址；可通过 BEMAN_BASE_URL 或命令行参数覆盖。
 BASE_URL="${BEMAN_BASE_URL:-https://beman.teadan.com}"
 # 发布新版时同步更新版本及两个 Python 文件的 SHA256。
-BEMAN_VERSION="3.14"
-PYTHON_SHA256="d5988d64d83eefdba3b4e7be03133b9c48177cb64f8aece3f3b1b9da536a5780"
+BEMAN_VERSION="3.15"
+PYTHON_SHA256="3b570395083050fa0053408d29316e4352936fd70aad5d3218d3113ad7e676d8"
 ALERT_SHA256="58ab6586d2b3a0f960b1e4682e1f07cd76d6ab8d62d848e26b1b987e0948faf0"
 ROOT="${BEMAN_ROOT:-/opt/beman}"
 UNIT=/etc/systemd/system/beman.service
@@ -104,7 +104,7 @@ done
 exec 8>"$ROOT/backups/operation.lock"
 flock -x 8
 [[ ! -e "$ROOT/backups/ssh-pending.json" && ! -e "$ROOT/backups/network-owned.json" ]] || fail '请先使用旧版本确认SSH策略或停止防护、解除隔离'
-for target in "$ROOT/beman.py" "$ROOT/kill.py" "$ROOT/install.sh" "$ROOT/settings.json" "$ROOT/manifest.json" "$UNIT"; do [[ ! -L "$target" ]] || fail "拒绝符号链接：$target"; done
+for target in "$ROOT/beman.py" "$ROOT/kill.py" "$ROOT/install.sh" "$ROOT/settings.json" "$ROOT/manifest.json" "$ROOT/log-targets.json" "$UNIT"; do [[ ! -L "$target" ]] || fail "拒绝符号链接：$target"; done
 # Retire only the previous BeMan-owned hook and its generated allowlist snapshot.
 for target in "$LEGACY_HOOK" "$LEGACY_ALLOWLIST"; do
     if [[ -e "$target" || -L "$target" ]]; then
@@ -197,6 +197,15 @@ install -m 0700 -o root -g root "$TMP/beman.py" "$ROOT/.beman.py.new"
 mv -f -- "$ROOT/.beman.py.new" "$ROOT/beman.py"
 install -m 0600 -o root -g root "$TMP/kill.py" "$ROOT/kill.py"
 install -m 0700 -o root -g root "$TMP/install.sh" "$ROOT/install.sh"
+if [[ ! -e "$ROOT/log-targets.json" ]]; then
+    if [[ -d /var/log/nginx ]]; then
+        printf '[\n  "/var/log/nginx"\n]\n' > "$ROOT/log-targets.json"
+    else
+        printf '[\n]\n' > "$ROOT/log-targets.json"
+    fi
+    chown root:root "$ROOT/log-targets.json"
+    chmod 0600 "$ROOT/log-targets.json"
+fi
 PYTHONDONTWRITEBYTECODE=1 python3 -c 'import sys; sys.path.insert(0,sys.argv[1]); import beman; beman.ConfigManager.init(); beman.ConfigManager.load(); beman.dump(beman.MANIFEST,beman.manifest_data())' "$ROOT"
 [[ -L "$BIN" ]] || ln -s "$ROOT/beman.py" "$BIN"
 PYTHONDONTWRITEBYTECODE=1 python3 -c 'import sys; sys.path.insert(0,sys.argv[1]); import beman; problems=beman.dependency_issues(); beman.need(not problems,"；".join(problems))' "$ROOT"
