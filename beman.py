@@ -25,11 +25,12 @@ import types
 import urllib.request
 from pathlib import Path
 
-VERSION = '3.18'
-DISPLAY_VERSION = 'v3.18'
+VERSION = '3.19'
+DISPLAY_VERSION = 'v3.19'
 ROOT = Path(__file__).resolve().parent
 SETTINGS = ROOT / 'settings.json'
 STATE = ROOT / 'backups'
+JOURNALD_CONF = Path('/etc/systemd/journald.conf.d/00-beman.conf')
 POLICY = Path('/etc/ssh/sshd_config.d/00-beman.conf')
 SSHD = '/usr/sbin/sshd'
 SSH_SERVICE = 'ssh.service'
@@ -48,7 +49,8 @@ def manifest_data():
             'files':['beman.py','kill.py','install.sh','settings.json','manifest.json','log-targets.json',
                      'backups/operation.lock','backups/ssh-policy.json',
                      'backups/ssh-pending.json','backups/settings-before-simplification.json'],
-            'external':[str(BIN),str(POLICY),str(UNIT_DIR/(ROLLBACK+'.service')),
+            'external':[str(BIN),str(POLICY),str(JOURNALD_CONF),
+                        str(UNIT_DIR/(ROLLBACK+'.service')),
                         str(UNIT_DIR/(ROLLBACK+'.timer')),str(ROLLBACK_STAMP)],
             'legacy':['logs/beman.log','.beman.py.new','__pycache__/beman.*.pyc','__pycache__/kill.*.pyc',
                       str(UNIT_DIR/'beman.service')],
@@ -108,7 +110,7 @@ def integrity_issues():
     entries=[(ROOT,True,True),(STATE,True,True),(SELF,False,True),
              (ROOT/'install.sh',False,True),(ROOT/'kill.py',False,True),(SETTINGS,False,True),(MANIFEST,False,True),
              (STATE/'operation.lock',False,False),(SSHGuard.META,False,False),
-             (SSHGuard.PENDING,False,False),(POLICY,False,False)]
+             (SSHGuard.PENDING,False,False),(POLICY,False,False),(JOURNALD_CONF,False,False)]
     for path,directory,required in entries:
         try:
             st=path.lstat()
@@ -1041,10 +1043,15 @@ class Beman:
                 for path in units:
                     if path.exists() or path.is_symlink():
                         need(not path.is_symlink() and path.is_file() and path.read_text().startswith(UNIT_MARK+'\n'),'同名回滚单元不属于BeMan，拒绝卸载')
+                if JOURNALD_CONF.exists() or JOURNALD_CONF.is_symlink():
+                    need(not JOURNALD_CONF.is_symlink() and JOURNALD_CONF.is_file()
+                         and '# Managed by BeMan' in JOURNALD_CONF.read_text().splitlines(),
+                         '同名 journald 配置不属于 BeMan，拒绝卸载')
+                had_journald=JOURNALD_CONF.exists()
                 logs=ROOT/'logs'; cache=ROOT/'__pycache__'
                 for directory in (logs,cache):
                     need(not directory.is_symlink() and (not directory.exists() or directory.is_dir()),'目录异常：'+str(directory))
-                files=[ROOT/'install.sh',ROOT/'kill.py',SETTINGS,MANIFEST,ROOT/'log-targets.json',STATE/'settings-before-simplification.json',STATE/'operation.lock',SSHGuard.META,SSHGuard.PENDING,logs/'beman.log',ROOT/'.beman.py.new']
+                files=[ROOT/'install.sh',ROOT/'kill.py',SETTINGS,MANIFEST,ROOT/'log-targets.json',JOURNALD_CONF,STATE/'settings-before-simplification.json',STATE/'operation.lock',SSHGuard.META,SSHGuard.PENDING,logs/'beman.log',ROOT/'.beman.py.new']
                 if cache.is_dir(): files.extend(p for p in cache.iterdir() if CacheMaintenance.CACHE_NAME.fullmatch(p.name))
                 for path in files:
                     need(not path.is_symlink() and (not path.exists() or path.is_file()),'文件异常：'+str(path))
@@ -1077,6 +1084,7 @@ class Beman:
                 BIN.unlink(missing_ok=True)
                 SELF.unlink()
                 (STATE/'operation.lock').unlink(missing_ok=True)
+                if had_journald: run('systemctl','restart','systemd-journald',check=False)
                 for directory in (logs,cache,STATE,ROOT):
                     if directory.is_dir() and not any(directory.iterdir()): directory.rmdir()
                 remaining=[p for p in [*files,BIN,SELF,POLICY,*units,legacy,ROLLBACK_STAMP] if p.exists() or p.is_symlink()]

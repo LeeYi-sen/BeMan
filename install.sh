@@ -6,12 +6,13 @@ umask 077
 # 官方发布地址；可通过 BEMAN_BASE_URL 或命令行参数覆盖。
 BASE_URL="${BEMAN_BASE_URL:-https://beman.teadan.com}"
 # 发布新版时同步更新版本及两个 Python 文件的 SHA256。
-BEMAN_VERSION="3.18"
-PYTHON_SHA256="223bdc1f9488c065758bc1a3acef568ebc26079bec983cd06f1b5cb5a5a3eb6a"
+BEMAN_VERSION="3.19"
+PYTHON_SHA256="f2ed634a6ecc5961e121484e027e2a333944451a225c6c05f1f662cbaa8d2893"
 ALERT_SHA256="ff579027e85f7249510aa6d9bd8a9527009f2353b3feff38c7dec19f19657740"
 ROOT="${BEMAN_ROOT:-/opt/beman}"
 UNIT=/etc/systemd/system/beman.service
 BIN=/usr/local/bin/beman
+JOURNALD_CONF=/etc/systemd/journald.conf.d/00-beman.conf
 LEGACY_HOOK=/etc/profile.d/beman-stranger.sh
 LEGACY_ALLOWLIST="$ROOT/whitelist.txt"
 RED='' GREEN='' CYAN='' RESET=''
@@ -105,6 +106,10 @@ exec 8>"$ROOT/backups/operation.lock"
 flock -x 8
 [[ ! -e "$ROOT/backups/ssh-pending.json" && ! -e "$ROOT/backups/network-owned.json" ]] || fail '请先使用旧版本确认SSH策略或停止防护、解除隔离'
 for target in "$ROOT/beman.py" "$ROOT/kill.py" "$ROOT/install.sh" "$ROOT/settings.json" "$ROOT/manifest.json" "$ROOT/log-targets.json" "$UNIT"; do [[ ! -L "$target" ]] || fail "拒绝符号链接：$target"; done
+if [[ -e "$JOURNALD_CONF" || -L "$JOURNALD_CONF" ]]; then
+    [[ -f "$JOURNALD_CONF" && ! -L "$JOURNALD_CONF" ]] || fail "journald配置类型异常：$JOURNALD_CONF"
+    grep -Fxq '# Managed by BeMan' "$JOURNALD_CONF" || fail "同名journald配置不属于BeMan：$JOURNALD_CONF"
+fi
 # Retire only the previous BeMan-owned hook and its generated allowlist snapshot.
 for target in "$LEGACY_HOOK" "$LEGACY_ALLOWLIST"; do
     if [[ -e "$target" || -L "$target" ]]; then
@@ -168,6 +173,7 @@ PY
 for pair in "$ROOT/beman.py:python" "$ROOT/kill.py:alert" "$ROOT/install.sh:installer" "$ROOT/settings.json:settings" "$ROOT/manifest.json:manifest" "$UNIT:unit" "$LEGACY_HOOK:legacy-hook" "$LEGACY_ALLOWLIST:legacy-allowlist"; do
     path=${pair%:*}; name=${pair##*:}; if [[ -f "$path" ]]; then cp -p -- "$path" "$TMP/$name.old"; fi
 done
+if [[ -f "$JOURNALD_CONF" ]]; then cp -p -- "$JOURNALD_CONF" "$TMP/journald.old"; fi
 was_active=false; was_enabled=false
 systemctl is-active --quiet beman.service && was_active=true
 systemctl is-enabled --quiet beman.service && was_enabled=true
@@ -180,6 +186,8 @@ restore(){
         if [[ -f "$TMP/$name.old" ]]; then cp -p -- "$TMP/$name.old" "$path"; else rm -f -- "$path"; fi
     done
     if [[ ! -f "$TMP/python.old" && -L "$BIN" && $(readlink "$BIN") == "$ROOT/beman.py" ]]; then rm -f -- "$BIN"; fi
+    if [[ -f "$TMP/journald.old" ]]; then cp -p -- "$TMP/journald.old" "$JOURNALD_CONF"; else rm -f -- "$JOURNALD_CONF"; fi
+    systemctl restart systemd-journald || true
     systemctl daemon-reload
     if [[ -f "$TMP/unit.old" ]]; then
         if [[ "$was_enabled" == true ]]; then systemctl enable beman.service; else systemctl disable beman.service; fi
@@ -197,6 +205,11 @@ install -m 0700 -o root -g root "$TMP/beman.py" "$ROOT/.beman.py.new"
 mv -f -- "$ROOT/.beman.py.new" "$ROOT/beman.py"
 install -m 0600 -o root -g root "$TMP/kill.py" "$ROOT/kill.py"
 install -m 0700 -o root -g root "$TMP/install.sh" "$ROOT/install.sh"
+install -d -m 0755 -o root -g root "$(dirname "$JOURNALD_CONF")"
+printf '# Managed by BeMan\n[Journal]\nSystemMaxUse=32M\nSystemMaxFileSize=8M\n' > "$JOURNALD_CONF"
+chown root:root "$JOURNALD_CONF"
+chmod 0644 "$JOURNALD_CONF"
+systemctl restart systemd-journald || printf '%s\n' '[WARN] journald 重启失败，容量上限将在下次启动生效' >&2
 python3 - "$ROOT/log-targets.json" <<'PY'
 import json
 import os

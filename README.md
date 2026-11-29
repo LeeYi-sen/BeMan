@@ -96,7 +96,7 @@ sudo python3 /opt/beman/kill.py clean --purge               # 活动日志也删
 sudo python3 /opt/beman/kill.py clean --journal-size 100M   # 同时限制 journal
 ```
 
-首次执行会生成空清单。活动日志先写入随机数据覆盖、再截断为 0 字节，保留文件与 inode，正在写日志的进程无需重启，空间立即释放；轮转/压缩日志覆盖后直接删除，不再留下空文件。加 `--purge` 时活动日志也会被删除（先截断再 unlink），目录中不再保留空文件；之后仍在写日志的服务需要 reload 或重启来重建文件，否则会继续写入不可见的已删除文件，这部分后续占用要等进程重启才回收。菜单第 6 项使用只清空模式：所有匹配文件都截断为 0 且不删除任何文件，并在 `/var/log/journal` 存在时清空全部归档 journal。`--journal-size` 会把 systemd journal 限制在指定容量内，`1` 表示清空全部归档（`journalctl --vacuum-size=0` 表示不限制，不能用于清空）。相对路径、符号链接、系统根目录和不存在路径会被拒绝并报告；操作写入系统审计日志。覆盖受文件系统与 SSD 影响，不保证磁盘上的历史副本被物理擦除；清空 `/var/log` 下的文件会影响 `beman logs` 与 `beman audit` 的可见记录。
+首次执行会生成空清单。活动日志先写入随机数据覆盖、再截断为 0 字节，保留文件与 inode，正在写日志的进程无需重启，空间立即释放；轮转/压缩日志覆盖后直接删除，不再留下空文件。加 `--purge` 时活动日志也会被删除（先截断再 unlink），目录中不再保留空文件；之后仍在写日志的服务需要 reload 或重启来重建文件，否则会继续写入不可见的已删除文件，这部分后续占用要等进程重启才回收。菜单第 6 项使用只清空模式：所有匹配文件都截断为 0 且不删除任何文件，并在 `/var/log/journal` 存在时清空全部归档 journal。安装器会写入 journald 的 `SystemMaxUse=32M`、`SystemMaxFileSize=8M`，卸载时移除，因此清空后 journal 最多再涨到 32M。`--journal-size` 会把 systemd journal 限制在指定容量内，`1` 表示清空全部归档（`journalctl --vacuum-size=0` 表示不限制，不能用于清空）。相对路径、符号链接、系统根目录和不存在路径会被拒绝并报告；操作写入系统审计日志。覆盖受文件系统与 SSD 影响，不保证磁盘上的历史副本被物理擦除；清空 `/var/log` 下的文件会影响 `beman logs` 与 `beman audit` 的可见记录。
 
 ### SSH 公钥登录
 
@@ -154,7 +154,7 @@ beman update
 
 ## 5. 安全卸载
 
-输入 `beman` 选择第 8 项，或执行 `sudo beman uninstall`，确认后自动撤销 BeMan SSH 策略、校验 SSH 配置并按需重载 SSH，清理自有回滚单元及旧服务，删除 BeMan 程序、命令链接、配置和自身备份/旧日志。未知文件与目录不会被递归删除；如果规则恢复失败，保留程序和恢复记录以便排查。非交互自动化必须明确指定 `sudo beman uninstall --yes`。
+输入 `beman` 选择第 8 项，或执行 `sudo beman uninstall`，确认后自动撤销 BeMan SSH 策略、校验 SSH 配置并按需重载 SSH，清理自有回滚单元及旧服务，移除 journald 容量配置并重启 journald，删除 BeMan 程序、命令链接、配置和自身备份/旧日志。未知文件与目录不会被递归删除；如果规则恢复失败，保留程序和恢复记录以便排查。非交互自动化必须明确指定 `sudo beman uninstall --yes`。
 
 安装器自动安装缺失的依赖，但卸载范围不随依赖安装情况改变。无论 SSH 原先存在还是由 BeMan 安装，卸载一律保留 openssh-server、openssh-client、SSH 公钥、主机密钥、其他 SSH 配置及全部软件包，不执行 apt remove/purge/autoremove。保持当前 SSH 会话，验证新连接成功后再退出；如果需要删除 OpenSSH，必须由管理员在独立控制台上另行评估依赖和远程访问风险。
 
@@ -170,17 +170,18 @@ beman update
 └── backups/      # SSH策略状态及迁移备份
 /usr/local/bin/beman
 /etc/ssh/sshd_config.d/00-beman.conf  # 启动后生成
+/etc/systemd/journald.conf.d/00-beman.conf  # journald 容量上限 32M
 ```
 
 目录默认 `/opt/beman`，可用 `BEMAN_ROOT` 安装到其他位置；`beman.py` 从自身真实路径推导安装目录，`/usr/local/bin/beman` 指向该目录。
 
 只有待确认时才建立临时 systemd 回滚 timer/oneshot 单元，确认或回滚后清理。无需长期运行 BeMan 守护服务。登录日志直接读取 ssh.service 的系统日志。保留 check、confirm、rollback 等兼容与故障排查命令（beman --help）。
 
-BeMan 仅管理标准 Ubuntu/Debian OpenSSH 配置，存在其他 Match、AllowUsers、DenyUsers、AllowGroups、DenyGroups 或非标准 Include 时拒绝应用。不会修改其他防火墙、存储、本地控制台或远程入口。拥有 root 权限的人仍可绕过本机规则。不要提交真实配置、密钥或日志。
+BeMan 仅管理标准 Ubuntu/Debian OpenSSH 配置，并在安装时写入 journald 容量上限（`SystemMaxUse=32M`、`SystemMaxFileSize=8M`，卸载时移除）；存在其他 Match、AllowUsers、DenyUsers、AllowGroups、DenyGroups 或非标准 Include 时拒绝应用。不会修改其他防火墙、存储、本地控制台或远程入口。拥有 root 权限的人仍可绕过本机规则。不要提交真实配置、密钥或日志。
 
 启动检查属于本地诊断，不是对 root 篡改的独立证明。系统审计日志与全局运行时安装锁保留；未知文件不删除。v3.0 已在 Ubuntu 24.04 ARM64 上通过实机验收（包括跨重启回滚）；其他系统及架构仍需分别验收。
 
-版本规则：当前版本为 v3.18（内部比较值 3.18），大版本用整数（1、2、3），小版本用整数段（1.1、1.2、1.10）。每次正式发布必须提高版本号，并同步 beman.py 的 VERSION 与 install.sh 的 BEMAN_VERSION；同版本发布文件不可变更。按整数段比较，默认拒绝降级。SHA256 只用于内部文件校验。旧版无数字版本号时可一次性迁移至新版，不需要新增版本文件。
+版本规则：当前版本为 v3.19（内部比较值 3.19），大版本用整数（1、2、3），小版本用整数段（1.1、1.2、1.10）。每次正式发布必须提高版本号，并同步 beman.py 的 VERSION 与 install.sh 的 BEMAN_VERSION；同版本发布文件不可变更。按整数段比较，默认拒绝降级。SHA256 只用于内部文件校验。旧版无数字版本号时可一次性迁移至新版，不需要新增版本文件。
 
 交互菜单自动清屏，用户、IP 与操作区分别使用分割线；操作结果保留至按 Enter 返回。非交互命令不清屏。
 
