@@ -18,6 +18,14 @@ wget --https-only --max-redirect=0 -O install.sh https://beman.teadan.com/instal
 
 安装器自动检测并安装缺失的系统依赖，已有依赖直接跳过，无需手动执行 apt。初次下载安装器需要系统已有 wget；非 root 用户自动通过 sudo 获取安装权限。首次安装 OpenSSH 可能由系统包管理器启动 SSH 服务；BeMan 不自动应用防护策略或更改已有 SSH 配置。建议先检查安装脚本及可信发布来源。
 
+默认安装到 `/opt/beman`。需要安装到其他位置时显式指定 `BEMAN_ROOT`（绝对路径，父目录必须属于 root，且组和其他用户不可写）：
+
+```bash
+sudo BEMAN_ROOT=/srv/beman bash install.sh
+```
+
+程序按自身所在目录运行，`beman update` 会升级到同一目录；已安装用户切换目录前需先卸载。
+
 ## 2. 日常使用
 
 ```bash
@@ -163,13 +171,15 @@ beman update
 /etc/ssh/sshd_config.d/00-beman.conf  # 启动后生成
 ```
 
+目录默认 `/opt/beman`，可用 `BEMAN_ROOT` 安装到其他位置；`beman.py` 从自身真实路径推导安装目录，`/usr/local/bin/beman` 指向该目录。
+
 只有待确认时才建立临时 systemd 回滚 timer/oneshot 单元，确认或回滚后清理。无需长期运行 BeMan 守护服务。登录日志直接读取 ssh.service 的系统日志。保留 check、confirm、rollback 等兼容与故障排查命令（beman --help）。
 
 BeMan 仅管理标准 Ubuntu/Debian OpenSSH 配置，存在其他 Match、AllowUsers、DenyUsers、AllowGroups、DenyGroups 或非标准 Include 时拒绝应用。不会修改其他防火墙、存储、本地控制台或远程入口。拥有 root 权限的人仍可绕过本机规则。不要提交真实配置、密钥或日志。
 
 启动检查属于本地诊断，不是对 root 篡改的独立证明。系统审计日志与全局运行时安装锁保留；未知文件不删除。v3.0 已在 Ubuntu 24.04 ARM64 上通过实机验收（包括跨重启回滚）；其他系统及架构仍需分别验收。
 
-版本规则：当前版本为 v3.13（内部比较值 3.13），大版本用整数（1、2、3），小版本用整数段（1.1、1.2、1.10）。每次正式发布必须提高版本号，并同步 beman.py 的 VERSION 与 install.sh 的 BEMAN_VERSION；同版本发布文件不可变更。按整数段比较，默认拒绝降级。SHA256 只用于内部文件校验。旧版无数字版本号时可一次性迁移至新版，不需要新增版本文件。
+版本规则：当前版本为 v3.14（内部比较值 3.14），大版本用整数（1、2、3），小版本用整数段（1.1、1.2、1.10）。每次正式发布必须提高版本号，并同步 beman.py 的 VERSION 与 install.sh 的 BEMAN_VERSION；同版本发布文件不可变更。按整数段比较，默认拒绝降级。SHA256 只用于内部文件校验。旧版无数字版本号时可一次性迁移至新版，不需要新增版本文件。
 
 交互菜单自动清屏，用户、IP 与操作区分别使用分割线；操作结果保留至按 Enter 返回。非交互命令不清屏。
 

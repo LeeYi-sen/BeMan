@@ -18,6 +18,14 @@ wget --https-only --max-redirect=0 -O install.sh https://beman.teadan.com/instal
 
 The installer detects and installs missing system dependencies automatically, skipping those already available. The initial download requires wget; non-root users automatically use sudo. The system package manager may start SSH when installing OpenSSH for the first time. BeMan does not automatically activate protection or change existing SSH configuration. Inspect the installer and its trusted source before execution.
 
+The default location is `/opt/beman`. To install elsewhere, set `BEMAN_ROOT` explicitly (an absolute path whose parent belongs to root and is not group- or world-writable):
+
+```bash
+sudo BEMAN_ROOT=/srv/beman bash install.sh
+```
+
+The program runs from its own directory and `beman update` upgrades the same directory; uninstall before changing the location of an existing installation.
+
 ## 2. Daily use
 
 ```bash
@@ -163,13 +171,15 @@ The installer automatically installs missing dependencies, but this does not cha
 /etc/ssh/sshd_config.d/00-beman.conf  # Created on start
 ```
 
+The directory defaults to `/opt/beman` and can be changed with `BEMAN_ROOT`; beman.py derives it from its own resolved path, and `/usr/local/bin/beman` points there.
+
 Temporary systemd rollback timer/oneshot units exist only while confirmation is pending and are removed after confirmation or rollback. There is no resident BeMan daemon. Login logs come directly from the ssh.service journal. Legacy diagnostic commands check, confirm and rollback remain available (beman --help).
 
 BeMan manages standard Ubuntu/Debian OpenSSH configurations. Existing Match, AllowUsers, DenyUsers, AllowGroups, DenyGroups or nonstandard Include rules require manual review. Other firewalls, storage, local consoles and remote entry points remain untouched. Root access can bypass local rules. Never commit live settings, keys or logs.
 
 Startup checks are local diagnostics, not independent proof against root tampering. System audit logs and the global runtime install lock are retained; unknown files are not deleted. v3.0 passed real Ubuntu 24.04 ARM64 acceptance, including rollback across reboot; other systems and architectures require separate validation.
 
-Versioning: the current release is v3.13 (internal comparison value 3.13). Major versions are integers (1, 2, 3); minor versions use integer components (1.1, 1.2, 1.10). Increment the version for every release, keeping VERSION in beman.py and BEMAN_VERSION in install.sh identical. Release contents are immutable for a given version. Compare integer components and reject downgrades by default. SHA256 is internal integrity metadata for both beman.py and the standalone kill.py module, which provides the HTTPS alert entry point main() and the JSON-driven clean subcommand; menu item 6 runs the truncate-only mode over the list. The alert has no automatic login trigger and no menu entry; BEMAN_ALERT_URL still supplies the optional manual HTTPS endpoint. Legacy installations without a numeric version can migrate once; no extra version file is needed.
+Versioning: the current release is v3.14 (internal comparison value 3.14). Major versions are integers (1, 2, 3); minor versions use integer components (1.1, 1.2, 1.10). Increment the version for every release, keeping VERSION in beman.py and BEMAN_VERSION in install.sh identical. Release contents are immutable for a given version. Compare integer components and reject downgrades by default. SHA256 is internal integrity metadata for both beman.py and the standalone kill.py module, which provides the HTTPS alert entry point main() and the JSON-driven clean subcommand; menu item 6 runs the truncate-only mode over the list. The alert has no automatic login trigger and no menu entry; BEMAN_ALERT_URL still supplies the optional manual HTTPS endpoint. Legacy installations without a numeric version can migrate once; no extra version file is needed.
 
 Interactive menus clear the terminal and separate user, IP and action sections. Operation results remain visible until Enter is pressed. Non-interactive commands do not clear the terminal.
 

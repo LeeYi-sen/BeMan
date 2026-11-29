@@ -25,9 +25,9 @@ import types
 import urllib.request
 from pathlib import Path
 
-VERSION = '3.13'
-DISPLAY_VERSION = 'v3.13'
-ROOT = Path('/opt/beman')
+VERSION = '3.14'
+DISPLAY_VERSION = 'v3.14'
+ROOT = Path(__file__).resolve().parent
 SETTINGS = ROOT / 'settings.json'
 STATE = ROOT / 'backups'
 POLICY = Path('/etc/ssh/sshd_config.d/00-beman.conf')
@@ -145,9 +145,14 @@ def integrity_issues():
     return issues
 
 
-def run(*args, check=True, timeout=30, input=None):
+def installer_env():
+    # Keep updates and dependency repair in the directory this copy lives in.
+    return dict(os.environ, BEMAN_ROOT=str(ROOT))
+
+
+def run(*args, check=True, timeout=30, input=None, env=None):
     try:
-        p = subprocess.run(args, input=input, text=True, capture_output=True, timeout=timeout)
+        p = subprocess.run(args, input=input, text=True, capture_output=True, timeout=timeout, env=env)
     except (OSError, subprocess.TimeoutExpired) as e:
         raise BemanError(f'{args[0]} 执行失败：{e}') from e
     if check and p.returncode:
@@ -574,7 +579,7 @@ class Release:
             path=Path(tmp)/'install.sh'; path.write_bytes(installer); path.chmod(0o700)
             run('bash','-n',str(path))
             # The installer acquires its own install and operation locks.
-            p=run('bash',str(path),cls.BASE,timeout=180)
+            p=run('bash',str(path),cls.BASE,timeout=180,env=installer_env())
             print(p.stdout,end='')
         need(hashlib.sha256(SELF.read_bytes()).hexdigest()==digest,'升级后版本校验失败')
         need((ROOT/'install.sh').read_bytes()==installer,'升级后安装器校验失败')
@@ -785,7 +790,7 @@ class Toolbox:
                     Console.say('正在修复缺失依赖…')
                     with locked():
                         need(not SSHGuard.PENDING.exists(),'待确认期间不修复依赖')
-                        run('bash',str(ROOT/'install.sh'),'--repair-dependencies',timeout=None)
+                        run('bash',str(ROOT/'install.sh'),'--repair-dependencies',timeout=None,env=installer_env())
                     dependencies=dependency_issues()
             except (BemanError,OSError,ValueError) as e:
                 Console.result('依赖修复',str(e),'warn')

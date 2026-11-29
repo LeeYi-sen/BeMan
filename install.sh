@@ -6,10 +6,10 @@ umask 077
 # 官方发布地址；可通过 BEMAN_BASE_URL 或命令行参数覆盖。
 BASE_URL="${BEMAN_BASE_URL:-https://beman.teadan.com}"
 # 发布新版时同步更新版本及两个 Python 文件的 SHA256。
-BEMAN_VERSION="3.13"
-PYTHON_SHA256="cc3cd03d5c837127d7463bc2699f811080b8d2d22466f0076b72622566c79dab"
+BEMAN_VERSION="3.14"
+PYTHON_SHA256="d5988d64d83eefdba3b4e7be03133b9c48177cb64f8aece3f3b1b9da536a5780"
 ALERT_SHA256="58ab6586d2b3a0f960b1e4682e1f07cd76d6ab8d62d848e26b1b987e0948faf0"
-ROOT=/opt/beman
+ROOT="${BEMAN_ROOT:-/opt/beman}"
 UNIT=/etc/systemd/system/beman.service
 BIN=/usr/local/bin/beman
 LEGACY_HOOK=/etc/profile.d/beman-stranger.sh
@@ -21,6 +21,9 @@ ok(){ printf '%s[ OK ]%s %s\n' "$GREEN" "$RESET" "$*"; }
 fail(){ printf '%s[ERR ]%s %s\n' "$RED" "$RESET" "$*" >&2; exit 1; }
 if [[ $EUID != 0 ]]; then
     command -v sudo >/dev/null || fail '需要root权限或sudo'
+    if [[ -n "${BEMAN_ROOT:-}" ]]; then
+        exec sudo --preserve-env=BEMAN_ROOT -- bash "$0" "$@"
+    fi
     exec sudo -- bash "$0" "$@"
 fi
 [[ -d /run/systemd/system ]] || fail '仅支持正在运行的systemd Linux'
@@ -31,7 +34,7 @@ ensure_dependencies(){
     local -a missing=()
     command -v python3 >/dev/null || missing+=(python3)
     command -v wget >/dev/null || missing+=(wget)
-    if ! command -v sha256sum >/dev/null || ! command -v install >/dev/null; then missing+=(coreutils); fi
+    if ! command -v sha256sum >/dev/null || ! command -v install >/dev/null || ! command -v stat >/dev/null; then missing+=(coreutils); fi
     command -v flock >/dev/null || missing+=(util-linux)
     [[ -s /etc/ssl/certs/ca-certificates.crt ]] || missing+=(ca-certificates)
     if [[ ! -x /usr/sbin/sshd ]]; then
@@ -78,8 +81,21 @@ fi
 [[ -f "$LOCK" && ! -L "$LOCK" && -O "$LOCK" ]] || fail '安装锁文件类型或所有者异常'
 exec 9>>"$LOCK"
 flock -x 9
+case "$ROOT" in
+    /|*/|*..*|*[[:space:]]*) fail 'BEMAN_ROOT 必须是安全的绝对路径' ;;
+    /*) ;;
+    *) fail 'BEMAN_ROOT 必须是绝对路径' ;;
+esac
 root_parent=$(dirname "$ROOT")
-[[ -e "$root_parent" ]] || install -d -m 0755 -o root -g root "$root_parent"
+[[ ! -L "$root_parent" ]] || fail "安装路径的父目录不能是符号链接：$root_parent"
+if [[ -e "$root_parent" ]]; then
+    [[ -d "$root_parent" ]] || fail "安装路径的父路径不是目录：$root_parent"
+    [[ "$(stat -c '%u' "$root_parent")" == 0 ]] || fail "安装路径的父目录必须属于 root：$root_parent"
+    root_mode=$(stat -c '%a' "$root_parent")
+    if (( (8#$root_mode & 022) != 0 )); then fail "安装路径的父目录不能对组或其他用户可写：$root_parent"; fi
+else
+    install -d -m 0755 -o root -g root "$root_parent"
+fi
 for dir in "$ROOT" "$ROOT/backups"; do
     [[ ! -L "$dir" ]] || fail "拒绝符号链接目录：$dir"
     install -d -m 0700 -o root -g root "$dir"
