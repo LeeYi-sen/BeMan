@@ -26,7 +26,7 @@ from urllib.request import HTTPRedirectHandler, Request, build_opener
 POST_URL = os.environ.get("BEMAN_ALERT_URL", "")  # Optional HTTPS endpoint.
 
 CHUNK_SIZE = 1 << 20
-JOURNAL_SIZE = "100M"
+JOURNAL_SIZE = "1"
 ARCHIVE_SUFFIXES = (".gz", ".xz", ".bz2", ".zst", ".lz4", ".zip", ".old", ".bak")
 LIVE_NAMES = frozenset({
     "syslog", "messages", "secure", "auth", "cron", "kern", "mail",
@@ -208,20 +208,18 @@ def journal_usage():
 
 
 def _vacuum_journal(size, apply, emit):
-    commands = [["journalctl", "--rotate"], ["journalctl", "--vacuum-size=" + size]]
+    command = ["journalctl", "--rotate", "--vacuum-size=" + size]
     if not apply:
-        for command in commands:
-            emit("[预览] " + " ".join(command))
+        emit("[预览] " + " ".join(command))
         return True
     if shutil.which("journalctl") is None:
         raise OSError("journalctl: 未找到命令")
-    for command in commands:
-        process = subprocess.run(command, capture_output=True, text=True)
-        if process.stdout.strip():
-            emit(process.stdout.strip())
-        if process.returncode:
-            raise OSError(" ".join(command) + ": "
-                          + (process.stderr.strip() or str(process.returncode)))
+    process = subprocess.run(command, capture_output=True, text=True)
+    if process.stdout.strip():
+        emit(process.stdout.strip())
+    if process.returncode:
+        raise OSError(" ".join(command) + ": "
+                      + (process.stderr.strip() or str(process.returncode)))
     return True
 
 
@@ -265,14 +263,17 @@ def cli(argv=None):
     clean.add_argument("--targets", metavar="FILE",
                        help="清单文件路径，默认执行文件同目录的 log-targets.json")
     clean.add_argument("--journal-size", metavar="SIZE",
-                       help="同时把 systemd journal 限制在该容量内，例如 100M")
+                       help="同时把 systemd journal 限制在该容量内，例如 100M；1 表示清空全部归档 journal")
     args = parser.parse_args(argv)
 
     if args.command != "clean":
         parser.print_help()
         return 2
-    if args.journal_size and re.fullmatch(r"[1-9]\d*[KMGT]", args.journal_size) is None:
-        print("--journal-size 格式无效，例如 100M、1G", file=sys.stderr)
+    if args.journal_size == "0":
+        print("--journal-size 0 在 journalctl 中表示不限制；清空全部归档请用 1", file=sys.stderr)
+        return 2
+    if args.journal_size and re.fullmatch(r"[1-9]\d*[KMGT]?", args.journal_size) is None:
+        print("--journal-size 格式无效，例如 1、100M、1G", file=sys.stderr)
         return 2
     path = Path(args.targets).expanduser() if args.targets else _targets_file()
     if not path.is_file():

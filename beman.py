@@ -25,8 +25,8 @@ import types
 import urllib.request
 from pathlib import Path
 
-VERSION = '3.17'
-DISPLAY_VERSION = 'v3.17'
+VERSION = '3.18'
+DISPLAY_VERSION = 'v3.18'
 ROOT = Path(__file__).resolve().parent
 SETTINGS = ROOT / 'settings.json'
 STATE = ROOT / 'backups'
@@ -926,7 +926,8 @@ class Toolbox:
             for failure in summary['failed']:
                 Console.say(failure,'error')
             if Path('/var/log/journal').is_dir() and shutil.which('journalctl'):
-                Console.say(f'正在回收 journald（保留 {module.JOURNAL_SIZE}）…')
+                limit='全部清空' if module.JOURNAL_SIZE=='1' else '保留 '+module.JOURNAL_SIZE
+                Console.say(f'正在回收 journald（{limit}）…')
                 try:
                     before=module.journal_usage()
                     module._vacuum_journal(module.JOURNAL_SIZE,True,print)
