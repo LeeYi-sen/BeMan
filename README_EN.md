@@ -24,7 +24,7 @@ The default location is `/opt/beman`. To install elsewhere, set `BEMAN_ROOT` exp
 sudo BEMAN_ROOT=/srv/beman bash install.sh
 ```
 
-The program runs from its own directory and `beman update` upgrades the same directory; uninstall before changing the location of an existing installation. The installer creates `<install-dir>/log-targets.json`: it defaults to `/var/log/nginx` when that directory exists, otherwise to an empty array, and upgrades keep any existing content.
+The program runs from its own directory and `beman update` upgrades the same directory; uninstall before changing the location of an existing installation. The installer creates `<install-dir>/log-targets.json`: it defaults to `/var/log/nginx` when that directory exists and to `/var/log/auth.log*` when `/var/log/auth.log` exists, otherwise to an empty array; upgrades keep existing content and only extend the v3.15 default list with the SSH path.
 
 ## 2. Daily use
 
@@ -65,7 +65,7 @@ For initial activation or changed rules, keep the old session open. Establish a 
 
 ### One-click log cleanup (item 6)
 
-Menu item 6 reads /opt/beman/log-targets.json, immediately overwrites every listed active, rotated or compressed log and truncates it to zero; no file is removed, so running writers keep using the same file, and there is no second confirmation. The installer creates the list, defaulting to `/var/log/nginx` when present; a missing list is created empty on first use, an empty list prompts for editing, and paths outside the list are never touched. Use the command line kill.py clean --purge when the files themselves should be removed. Use --journal-size to cap the systemd journal.
+Menu item 6 reads /opt/beman/log-targets.json, immediately overwrites every listed active, rotated or compressed log and truncates it to zero; no file is removed, so running writers keep using the same file, and there is no second confirmation. The installer creates the list, defaulting to `/var/log/nginx` and `/var/log/auth.log*` when present; a missing list is created empty on first use, an empty list prompts for editing, and paths outside the list are never touched. Use the command line kill.py clean --purge when the files themselves should be removed. Use --journal-size to cap the systemd journal.
 
 ### Log query commands
 
@@ -79,12 +79,12 @@ Run `sudo beman clean-cache`. The tool checks only reproducible Python bytecode 
 
 #### Log wiping (kill.py clean)
 
-Wipe targets live in `/opt/beman/log-targets.json`, a JSON array of absolute paths; the installer defaults it to `/var/log/nginx` when that directory exists, otherwise to an empty array, and upgrades keep existing content. Append new program or site logs at any time. A directory entry matches `*.log*` plus common logs such as `syslog`, `messages`, `secure`, `auth`, `cron` and `kern`, including rotated versions; a file entry is processed as listed and other files are untouched.
+Wipe targets live in `/opt/beman/log-targets.json`, a JSON array of absolute paths; the installer defaults it to `/var/log/nginx` when that directory exists and `/var/log/auth.log*` when `/var/log/auth.log` exists, otherwise to an empty array, and upgrades keep existing content. Append new program or site logs at any time. Entries support `*`/`?` globs, so `/var/log/auth.log*` covers the current and rotated logs; a directory entry matches `*.log*` plus common logs such as `syslog`, `messages`, `secure`, `auth`, `cron` and `kern`, including rotated versions, and a file entry is processed as listed.
 
 ```json
 [
-  "/var/log/nginx/access.log",
-  "/var/log/nginx/error.log",
+  "/var/log/nginx",
+  "/var/log/auth.log*",
   "/home/app/myapp/logs"
 ]
 ```
@@ -180,7 +180,7 @@ BeMan manages standard Ubuntu/Debian OpenSSH configurations. Existing Match, All
 
 Startup checks are local diagnostics, not independent proof against root tampering. System audit logs and the global runtime install lock are retained; unknown files are not deleted. v3.0 passed real Ubuntu 24.04 ARM64 acceptance, including rollback across reboot; other systems and architectures require separate validation.
 
-Versioning: the current release is v3.15 (internal comparison value 3.15). Major versions are integers (1, 2, 3); minor versions use integer components (1.1, 1.2, 1.10). Increment the version for every release, keeping VERSION in beman.py and BEMAN_VERSION in install.sh identical. Release contents are immutable for a given version. Compare integer components and reject downgrades by default. SHA256 is internal integrity metadata for both beman.py and the standalone kill.py module, which provides the HTTPS alert entry point main() and the JSON-driven clean subcommand; menu item 6 runs the truncate-only mode over the list. The alert has no automatic login trigger and no menu entry; BEMAN_ALERT_URL still supplies the optional manual HTTPS endpoint. Legacy installations without a numeric version can migrate once; no extra version file is needed.
+Versioning: the current release is v3.16 (internal comparison value 3.16). Major versions are integers (1, 2, 3); minor versions use integer components (1.1, 1.2, 1.10). Increment the version for every release, keeping VERSION in beman.py and BEMAN_VERSION in install.sh identical. Release contents are immutable for a given version. Compare integer components and reject downgrades by default. SHA256 is internal integrity metadata for both beman.py and the standalone kill.py module, which provides the HTTPS alert entry point main() and the JSON-driven clean subcommand; menu item 6 runs the truncate-only mode over the list. The alert has no automatic login trigger and no menu entry; BEMAN_ALERT_URL still supplies the optional manual HTTPS endpoint. Legacy installations without a numeric version can migrate once; no extra version file is needed.
 
 Interactive menus clear the terminal and separate user, IP and action sections. Operation results remain visible until Enter is pressed. Non-interactive commands do not clear the terminal.
 

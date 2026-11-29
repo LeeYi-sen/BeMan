@@ -6,9 +6,9 @@ umask 077
 # 官方发布地址；可通过 BEMAN_BASE_URL 或命令行参数覆盖。
 BASE_URL="${BEMAN_BASE_URL:-https://beman.teadan.com}"
 # 发布新版时同步更新版本及两个 Python 文件的 SHA256。
-BEMAN_VERSION="3.15"
-PYTHON_SHA256="3b570395083050fa0053408d29316e4352936fd70aad5d3218d3113ad7e676d8"
-ALERT_SHA256="58ab6586d2b3a0f960b1e4682e1f07cd76d6ab8d62d848e26b1b987e0948faf0"
+BEMAN_VERSION="3.16"
+PYTHON_SHA256="f2f52446fc278cda4d9aea7be640437d3749335e77433d57f7730a8fded6d6f0"
+ALERT_SHA256="24d3d57ef271bdd418d1ab492a9a3217a864bc417965a9c1b7ba238a6a2c371e"
 ROOT="${BEMAN_ROOT:-/opt/beman}"
 UNIT=/etc/systemd/system/beman.service
 BIN=/usr/local/bin/beman
@@ -197,15 +197,40 @@ install -m 0700 -o root -g root "$TMP/beman.py" "$ROOT/.beman.py.new"
 mv -f -- "$ROOT/.beman.py.new" "$ROOT/beman.py"
 install -m 0600 -o root -g root "$TMP/kill.py" "$ROOT/kill.py"
 install -m 0700 -o root -g root "$TMP/install.sh" "$ROOT/install.sh"
-if [[ ! -e "$ROOT/log-targets.json" ]]; then
-    if [[ -d /var/log/nginx ]]; then
-        printf '[\n  "/var/log/nginx"\n]\n' > "$ROOT/log-targets.json"
-    else
-        printf '[\n]\n' > "$ROOT/log-targets.json"
-    fi
-    chown root:root "$ROOT/log-targets.json"
-    chmod 0600 "$ROOT/log-targets.json"
-fi
+python3 - "$ROOT/log-targets.json" <<'PY'
+import json
+import os
+import sys
+
+path = sys.argv[1]
+defaults = []
+if os.path.isdir('/var/log/nginx'):
+    defaults.append('/var/log/nginx')
+if os.path.isfile('/var/log/auth.log'):
+    defaults.append('/var/log/auth.log*')
+
+current = None
+if os.path.exists(path):
+    try:
+        with open(path, encoding='utf-8') as handle:
+            current = json.load(handle)
+    except (OSError, ValueError):
+        current = None
+
+if current is None and not os.path.exists(path):
+    current = []
+if current == []:
+    current = defaults
+elif current == ['/var/log/nginx'] and '/var/log/auth.log*' in defaults:
+    current = ['/var/log/nginx', '/var/log/auth.log*']
+else:
+    sys.exit(0)
+
+with open(path, 'w', encoding='utf-8') as handle:
+    handle.write(json.dumps(current, indent=2) + '\n')
+PY
+chown root:root "$ROOT/log-targets.json"
+chmod 0600 "$ROOT/log-targets.json"
 PYTHONDONTWRITEBYTECODE=1 python3 -c 'import sys; sys.path.insert(0,sys.argv[1]); import beman; beman.ConfigManager.init(); beman.ConfigManager.load(); beman.dump(beman.MANIFEST,beman.manifest_data())' "$ROOT"
 [[ -L "$BIN" ]] || ln -s "$ROOT/beman.py" "$BIN"
 PYTHONDONTWRITEBYTECODE=1 python3 -c 'import sys; sys.path.insert(0,sys.argv[1]); import beman; problems=beman.dependency_issues(); beman.need(not problems,"；".join(problems))' "$ROOT"

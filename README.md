@@ -24,7 +24,7 @@ wget --https-only --max-redirect=0 -O install.sh https://beman.teadan.com/instal
 sudo BEMAN_ROOT=/srv/beman bash install.sh
 ```
 
-程序按自身所在目录运行，`beman update` 会升级到同一目录；已安装用户切换目录前需先卸载。安装器会创建 `<安装目录>/log-targets.json`：系统存在 `/var/log/nginx` 时默认写入该目录，否则生成空数组；升级时保留已有内容，不覆盖手动修改。
+程序按自身所在目录运行，`beman update` 会升级到同一目录；已安装用户切换目录前需先卸载。安装器会创建 `<安装目录>/log-targets.json`：存在 `/var/log/nginx` 时默认写入该目录，存在 `/var/log/auth.log` 时默认写入 `/var/log/auth.log*`，否则为空数组；升级时保留已有内容，只对 3.15 的默认清单自动补充 SSH 路径，不覆盖手动修改。
 
 ## 2. 日常使用
 
@@ -65,7 +65,7 @@ beman
 
 ### 一键清理日志（第 6 项）
 
-菜单第 6 项读取 /opt/beman/log-targets.json，选择后立即覆盖清空清单内的活动日志与轮转/压缩日志，只清空、不删除文件，正在写日志的进程继续使用同一个文件；不再二次确认。清单由安装器创建，检测到 `/var/log/nginx` 时默认写入该目录；清单被删除或为空时提示编辑，不会处理清单之外的路径。需要连文件一起删除时使用命令行 kill.py clean --purge。journal 容量限制使用命令行 kill.py clean --journal-size。
+菜单第 6 项读取 /opt/beman/log-targets.json，选择后立即覆盖清空清单内的活动日志与轮转/压缩日志，只清空、不删除文件，正在写日志的进程继续使用同一个文件；不再二次确认。清单由安装器创建，默认包含 `/var/log/nginx` 与 `/var/log/auth.log*`（对应文件存在时）；清单被删除或为空时提示编辑，不会处理清单之外的路径。需要连文件一起删除时使用命令行 kill.py clean --purge。journal 容量限制使用命令行 kill.py clean --journal-size。
 
 ### 日志查询快捷命令
 
@@ -79,12 +79,12 @@ beman
 
 #### 日志清理（kill.py clean）
 
-清理目标写在 `/opt/beman/log-targets.json`，一个绝对路径字符串数组；安装时若检测到 `/var/log/nginx` 会默认写入该目录，否则为空数组，升级时保留已有内容。新增程序日志或网站日志时直接追加即可。目录条目匹配 `*.log*` 以及 `syslog`、`messages`、`secure`、`auth`、`cron`、`kern` 等常见日志及其轮转版本；单个文件条目按原路径处理，其他文件不受影响。
+清理目标写在 `/opt/beman/log-targets.json`，一个绝对路径字符串数组；安装时若存在 `/var/log/nginx` 和 `/var/log/auth.log`，默认写入 `/var/log/nginx` 与 `/var/log/auth.log*`，否则为空数组，升级时保留已有内容。新增程序日志或网站日志时直接追加即可。条目支持 `*`/`?` 通配符，例如 `/var/log/auth.log*` 会匹配当前与轮转日志；目录条目匹配 `*.log*` 以及 `syslog`、`messages`、`secure`、`auth`、`cron`、`kern` 等常见日志及其轮转版本，单个文件条目按原路径处理，其他文件不受影响。
 
 ```json
 [
-  "/var/log/nginx/access.log",
-  "/var/log/nginx/error.log",
+  "/var/log/nginx",
+  "/var/log/auth.log*",
   "/home/app/myapp/logs"
 ]
 ```
@@ -180,7 +180,7 @@ BeMan 仅管理标准 Ubuntu/Debian OpenSSH 配置，存在其他 Match、AllowU
 
 启动检查属于本地诊断，不是对 root 篡改的独立证明。系统审计日志与全局运行时安装锁保留；未知文件不删除。v3.0 已在 Ubuntu 24.04 ARM64 上通过实机验收（包括跨重启回滚）；其他系统及架构仍需分别验收。
 
-版本规则：当前版本为 v3.15（内部比较值 3.15），大版本用整数（1、2、3），小版本用整数段（1.1、1.2、1.10）。每次正式发布必须提高版本号，并同步 beman.py 的 VERSION 与 install.sh 的 BEMAN_VERSION；同版本发布文件不可变更。按整数段比较，默认拒绝降级。SHA256 只用于内部文件校验。旧版无数字版本号时可一次性迁移至新版，不需要新增版本文件。
+版本规则：当前版本为 v3.16（内部比较值 3.16），大版本用整数（1、2、3），小版本用整数段（1.1、1.2、1.10）。每次正式发布必须提高版本号，并同步 beman.py 的 VERSION 与 install.sh 的 BEMAN_VERSION；同版本发布文件不可变更。按整数段比较，默认拒绝降级。SHA256 只用于内部文件校验。旧版无数字版本号时可一次性迁移至新版，不需要新增版本文件。
 
 交互菜单自动清屏，用户、IP 与操作区分别使用分割线；操作结果保留至按 Enter 返回。非交互命令不清屏。
 

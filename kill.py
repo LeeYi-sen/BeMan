@@ -2,10 +2,12 @@
 
 main() is the notification entry point used by BeMan. The `clean` subcommand
 reads log-targets.json, overwrites listed logs, truncates active logs to zero
-and removes rotated archives. Importing this module has no side effects.
+and removes rotated archives. Entries may be files, directories or glob
+patterns. Importing this module has no side effects.
 """
 
 import argparse
+import glob
 import ipaddress
 import json
 import os
@@ -137,6 +139,12 @@ def _log_files(root):
             yield item
 
 
+def _expand(entry):
+    if any(ch in entry for ch in "*?["):
+        return [Path(match) for match in glob.glob(entry)]
+    return [Path(entry)]
+
+
 def wipe_targets(entries, *, apply=False, purge=False, truncate_only=False, emit=print):
     """Wipe every file named by the JSON list; returns a summary dict."""
     summary = {"cleared": 0, "removed": 0, "bytes": 0, "failed": []}
@@ -146,45 +154,50 @@ def wipe_targets(entries, *, apply=False, purge=False, truncate_only=False, emit
         if not entry:
             summary["failed"].append("清单包含空值或非字符串路径")
             continue
-        item = Path(entry).expanduser()
-        if not item.is_absolute():
+        entry = str(Path(entry).expanduser())
+        if not Path(entry).is_absolute():
             summary["failed"].append(f"{entry}: 必须是绝对路径")
             continue
-        if item.is_symlink():
-            summary["failed"].append(f"{entry}: 拒绝符号链接")
+        matches = _expand(entry)
+        if not matches:
+            summary["failed"].append(f"{entry}: 没有匹配的文件")
             continue
-        if not item.exists():
-            summary["failed"].append(f"{entry}: 不存在")
-            continue
-        item = item.resolve()
-        if item.as_posix() in SKIP_ROOTS:
-            summary["failed"].append(f"{entry}: 拒绝处理系统目录")
-            continue
-        files = [item] if item.is_file() else list(_log_files(item))
-        for path in files:
-            key = str(path)
-            if key in seen:
+        for item in matches:
+            if item.is_symlink():
+                summary["failed"].append(f"{item}: 拒绝符号链接")
                 continue
-            seen.add(key)
-            try:
-                size = path.stat().st_size
-            except OSError as exc:
-                summary["failed"].append(f"{path}: {exc}")
+            if not item.exists():
+                summary["failed"].append(f"{item}: 不存在")
                 continue
-            _, archived = _strip_archive(path.name)
-            remove = (archived or purge) and not truncate_only
-            verb = "删除" if remove else "清空"
-            emit(f"{'[执行]' if apply else '[预览]'} {verb} {path} ({_size_text(size)})")
-            if apply:
+            item = item.resolve()
+            if item.as_posix() in SKIP_ROOTS:
+                summary["failed"].append(f"{entry}: 拒绝处理系统目录")
+                continue
+            files = [item] if item.is_file() else list(_log_files(item))
+            for path in files:
+                key = str(path)
+                if key in seen:
+                    continue
+                seen.add(key)
                 try:
-                    _wipe(path)
-                    if remove:
-                        path.unlink()
+                    size = path.stat().st_size
                 except OSError as exc:
                     summary["failed"].append(f"{path}: {exc}")
                     continue
-            summary["removed" if remove else "cleared"] += 1
-            summary["bytes"] += size
+                _, archived = _strip_archive(path.name)
+                remove = (archived or purge) and not truncate_only
+                verb = "删除" if remove else "清空"
+                emit(f"{'[执行]' if apply else '[预览]'} {verb} {path} ({_size_text(size)})")
+                if apply:
+                    try:
+                        _wipe(path)
+                        if remove:
+                            path.unlink()
+                    except OSError as exc:
+                        summary["failed"].append(f"{path}: {exc}")
+                        continue
+                summary["removed" if remove else "cleared"] += 1
+                summary["bytes"] += size
     return summary
 
 

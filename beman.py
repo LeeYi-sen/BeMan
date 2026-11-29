@@ -25,8 +25,8 @@ import types
 import urllib.request
 from pathlib import Path
 
-VERSION = '3.15'
-DISPLAY_VERSION = 'v3.15'
+VERSION = '3.16'
+DISPLAY_VERSION = 'v3.16'
 ROOT = Path(__file__).resolve().parent
 SETTINGS = ROOT / 'settings.json'
 STATE = ROOT / 'backups'
