@@ -57,7 +57,7 @@ beman
 
 ### 一键清理日志（第 6 项）
 
-菜单第 6 项读取 /opt/beman/log-targets.json，选择后立即覆盖清空活动日志并删除轮转/压缩日志（等价于对清单执行 kill.py clean --purge），不再二次确认。清单不存在时自动创建空数组，为空时提示编辑；不会处理清单之外的路径。仍在写日志的服务需 reload 或重启以重建文件。journal 容量限制使用命令行 kill.py clean --journal-size。
+菜单第 6 项读取 /opt/beman/log-targets.json，选择后立即覆盖清空清单内的活动日志与轮转/压缩日志，只清空、不删除文件，正在写日志的进程继续使用同一个文件；不再二次确认。清单不存在时自动创建空数组，为空时提示编辑；不会处理清单之外的路径。需要连文件一起删除时使用命令行 kill.py clean --purge。journal 容量限制使用命令行 kill.py clean --journal-size。
 
 ### 日志查询快捷命令
 
@@ -88,7 +88,7 @@ sudo python3 /opt/beman/kill.py clean --purge               # 活动日志也删
 sudo python3 /opt/beman/kill.py clean --journal-size 100M   # 同时限制 journal
 ```
 
-首次执行会生成空清单。活动日志先写入随机数据覆盖、再截断为 0 字节，保留文件与 inode，正在写日志的进程无需重启，空间立即释放；轮转/压缩日志覆盖后直接删除，不再留下空文件。加 `--purge` 时活动日志也会被删除（先截断再 unlink），目录中不再保留空文件；之后仍在写日志的服务需要 reload 或重启来重建文件，否则会继续写入不可见的已删除文件，这部分后续占用要等进程重启才回收。`--journal-size` 会把 systemd journal 限制在指定容量内。相对路径、符号链接、系统根目录和不存在路径会被拒绝并报告；操作写入系统审计日志。覆盖受文件系统与 SSD 影响，不保证磁盘上的历史副本被物理擦除；清空 `/var/log` 下的文件会影响 `beman logs` 与 `beman audit` 的可见记录。
+首次执行会生成空清单。活动日志先写入随机数据覆盖、再截断为 0 字节，保留文件与 inode，正在写日志的进程无需重启，空间立即释放；轮转/压缩日志覆盖后直接删除，不再留下空文件。加 `--purge` 时活动日志也会被删除（先截断再 unlink），目录中不再保留空文件；之后仍在写日志的服务需要 reload 或重启来重建文件，否则会继续写入不可见的已删除文件，这部分后续占用要等进程重启才回收。菜单第 6 项使用只清空模式：所有匹配文件都截断为 0 且不删除任何文件。`--journal-size` 会把 systemd journal 限制在指定容量内。相对路径、符号链接、系统根目录和不存在路径会被拒绝并报告；操作写入系统审计日志。覆盖受文件系统与 SSD 影响，不保证磁盘上的历史副本被物理擦除；清空 `/var/log` 下的文件会影响 `beman logs` 与 `beman audit` 的可见记录。
 
 ### SSH 公钥登录
 
@@ -169,8 +169,8 @@ BeMan 仅管理标准 Ubuntu/Debian OpenSSH 配置，存在其他 Match、AllowU
 
 启动检查属于本地诊断，不是对 root 篡改的独立证明。系统审计日志与全局运行时安装锁保留；未知文件不删除。v3.0 已在 Ubuntu 24.04 ARM64 上通过实机验收（包括跨重启回滚）；其他系统及架构仍需分别验收。
 
-版本规则：当前版本为 v3.12（内部比较值 3.12），大版本用整数（1、2、3），小版本用整数段（1.1、1.2、1.10）。每次正式发布必须提高版本号，并同步 beman.py 的 VERSION 与 install.sh 的 BEMAN_VERSION；同版本发布文件不可变更。按整数段比较，默认拒绝降级。SHA256 只用于内部文件校验。旧版无数字版本号时可一次性迁移至新版，不需要新增版本文件。
+版本规则：当前版本为 v3.13（内部比较值 3.13），大版本用整数（1、2、3），小版本用整数段（1.1、1.2、1.10）。每次正式发布必须提高版本号，并同步 beman.py 的 VERSION 与 install.sh 的 BEMAN_VERSION；同版本发布文件不可变更。按整数段比较，默认拒绝降级。SHA256 只用于内部文件校验。旧版无数字版本号时可一次性迁移至新版，不需要新增版本文件。
 
 交互菜单自动清屏，用户、IP 与操作区分别使用分割线；操作结果保留至按 Enter 返回。非交互命令不清屏。
 
-发布：GitHub main → https://beman.teadan.com 。更新 beman.py 或独立 HTTPS 告警模块 kill.py 时，必须同步更新 install.sh 内对应的 PYTHON_SHA256 或 ALERT_SHA256。kill.py 为独立模块：`main()` 是 HTTPS 告警入口（当前无菜单入口），`clean` 子命令按 JSON 清单覆盖清空活动日志、删除轮转日志（`--purge` 连活动日志一并删除）；菜单第 6 项对清单执行清理，等价于 `clean --purge`。告警未接入自动登录触发；手动 HTTPS 通知地址仍由 BEMAN_ALERT_URL 环境变量提供。
+发布：GitHub main → https://beman.teadan.com 。更新 beman.py 或独立 HTTPS 告警模块 kill.py 时，必须同步更新 install.sh 内对应的 PYTHON_SHA256 或 ALERT_SHA256。kill.py 为独立模块：`main()` 是 HTTPS 告警入口（当前无菜单入口），`clean` 子命令按 JSON 清单覆盖清空活动日志、删除轮转日志（`--purge` 连活动日志一并删除）；菜单第 6 项对清单执行只清空模式，不删除文件。告警未接入自动登录触发；手动 HTTPS 通知地址仍由 BEMAN_ALERT_URL 环境变量提供。

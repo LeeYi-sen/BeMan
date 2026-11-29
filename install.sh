@@ -6,9 +6,9 @@ umask 077
 # 官方发布地址；可通过 BEMAN_BASE_URL 或命令行参数覆盖。
 BASE_URL="${BEMAN_BASE_URL:-https://beman.teadan.com}"
 # 发布新版时同步更新版本及两个 Python 文件的 SHA256。
-BEMAN_VERSION="3.12"
-PYTHON_SHA256="1e3367ea44105b4cb6bfc91aed4e48856068d9538267bb15b74a8a7b08c53ca8"
-ALERT_SHA256="5b0e7634494963658d7af519c923ce49eb53efed6d94161a039a1c9856549dcb"
+BEMAN_VERSION="3.13"
+PYTHON_SHA256="cc3cd03d5c837127d7463bc2699f811080b8d2d22466f0076b72622566c79dab"
+ALERT_SHA256="58ab6586d2b3a0f960b1e4682e1f07cd76d6ab8d62d848e26b1b987e0948faf0"
 ROOT=/opt/beman
 UNIT=/etc/systemd/system/beman.service
 BIN=/usr/local/bin/beman
@@ -78,6 +78,8 @@ fi
 [[ -f "$LOCK" && ! -L "$LOCK" && -O "$LOCK" ]] || fail '安装锁文件类型或所有者异常'
 exec 9>>"$LOCK"
 flock -x 9
+root_parent=$(dirname "$ROOT")
+[[ -e "$root_parent" ]] || install -d -m 0755 -o root -g root "$root_parent"
 for dir in "$ROOT" "$ROOT/backups"; do
     [[ ! -L "$dir" ]] || fail "拒绝符号链接目录：$dir"
     install -d -m 0700 -o root -g root "$dir"
@@ -179,9 +181,9 @@ install -m 0700 -o root -g root "$TMP/beman.py" "$ROOT/.beman.py.new"
 mv -f -- "$ROOT/.beman.py.new" "$ROOT/beman.py"
 install -m 0600 -o root -g root "$TMP/kill.py" "$ROOT/kill.py"
 install -m 0700 -o root -g root "$TMP/install.sh" "$ROOT/install.sh"
-PYTHONDONTWRITEBYTECODE=1 python3 -c 'import sys; sys.path.insert(0,"/opt/beman"); import beman; beman.ConfigManager.init(); beman.ConfigManager.load(); beman.dump(beman.MANIFEST,beman.manifest_data())'
+PYTHONDONTWRITEBYTECODE=1 python3 -c 'import sys; sys.path.insert(0,sys.argv[1]); import beman; beman.ConfigManager.init(); beman.ConfigManager.load(); beman.dump(beman.MANIFEST,beman.manifest_data())' "$ROOT"
 [[ -L "$BIN" ]] || ln -s "$ROOT/beman.py" "$BIN"
-PYTHONDONTWRITEBYTECODE=1 python3 -c 'import sys; sys.path.insert(0,"/opt/beman"); import beman; problems=beman.dependency_issues(); beman.need(not problems,"；".join(problems))'
+PYTHONDONTWRITEBYTECODE=1 python3 -c 'import sys; sys.path.insert(0,sys.argv[1]); import beman; problems=beman.dependency_issues(); beman.need(not problems,"；".join(problems))' "$ROOT"
 rm -f -- "$LEGACY_HOOK" "$LEGACY_ALLOWLIST"
 trap - ERR
 ok "BeMan v$BEMAN_VERSION 已安装/升级：$ROOT"

@@ -25,8 +25,8 @@ import types
 import urllib.request
 from pathlib import Path
 
-VERSION = '3.12'
-DISPLAY_VERSION = 'v3.12'
+VERSION = '3.13'
+DISPLAY_VERSION = 'v3.13'
 ROOT = Path('/opt/beman')
 SETTINGS = ROOT / 'settings.json'
 STATE = ROOT / 'backups'
@@ -913,14 +913,13 @@ class Toolbox:
                 Console.say(f'清单为空，请编辑 {targets}','warn')
                 return
             Console.say('清单：'+str(targets))
-            summary=module.wipe_targets(entries,apply=True,purge=True,
+            summary=module.wipe_targets(entries,apply=True,purge=False,truncate_only=True,
                                         emit=lambda line: print('  '+line))
             print()
-            Console.say(f'已删除活动日志 {summary["purged"]} 个、轮转日志 {summary["removed"]} 个，'
+            Console.say(f'已清空 {summary["cleared"]} 个日志，'
                         f'合计 {module._size_text(summary["bytes"])}','ok')
             for failure in summary['failed']:
                 Console.say(failure,'error')
-            Console.say('仍在写日志的服务需 reload 或重启以重建文件','warn')
             audit('log-clean','failed' if summary['failed'] else 'success')
         except (BemanError,OSError,ValueError,TypeError,SyntaxError) as exc:
             audit('log-clean','failed')

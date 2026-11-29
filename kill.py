@@ -137,9 +137,9 @@ def _log_files(root):
             yield item
 
 
-def wipe_targets(entries, *, apply=False, purge=False, emit=print):
+def wipe_targets(entries, *, apply=False, purge=False, truncate_only=False, emit=print):
     """Wipe every file named by the JSON list; returns a summary dict."""
-    summary = {"active": 0, "removed": 0, "purged": 0, "bytes": 0, "failed": []}
+    summary = {"cleared": 0, "removed": 0, "bytes": 0, "failed": []}
     seen = set()
     for raw in entries:
         entry = raw.strip() if isinstance(raw, str) else ""
@@ -172,8 +172,8 @@ def wipe_targets(entries, *, apply=False, purge=False, emit=print):
                 summary["failed"].append(f"{path}: {exc}")
                 continue
             _, archived = _strip_archive(path.name)
-            remove = archived or purge
-            verb = "清空并删除" if remove and not archived else ("删除" if archived else "清空")
+            remove = (archived or purge) and not truncate_only
+            verb = "删除" if remove else "清空"
             emit(f"{'[执行]' if apply else '[预览]'} {verb} {path} ({_size_text(size)})")
             if apply:
                 try:
@@ -183,12 +183,7 @@ def wipe_targets(entries, *, apply=False, purge=False, emit=print):
                 except OSError as exc:
                     summary["failed"].append(f"{path}: {exc}")
                     continue
-            if archived:
-                summary["removed"] += 1
-            else:
-                summary["active"] += 1
-                if purge:
-                    summary["purged"] += 1
+            summary["removed" if remove else "cleared"] += 1
             summary["bytes"] += size
     return summary
 
@@ -215,8 +210,8 @@ def _audit(summary, journal):
         syslog.syslog(
             syslog.LOG_NOTICE,
             f"operation=log-clean result={'failed' if summary['failed'] else 'success'} "
-            f"active={summary['active']} removed={summary['removed']} "
-            f"purged={summary['purged']} bytes={summary['bytes']} journal={int(journal)}",
+            f"cleared={summary['cleared']} removed={summary['removed']} "
+            f"bytes={summary['bytes']} journal={int(journal)}",
         )
     except (OSError, ValueError, AttributeError):
         pass
@@ -290,11 +285,11 @@ def cli(argv=None):
             summary["failed"].append(str(exc))
     state = "预览" if args.dry_run else "完成"
     if args.purge:
-        print(f"[{state}] 删除活动日志 {summary['purged']} 个，"
-              f"删除轮转日志 {summary['removed']} 个，合计 {_size_text(summary['bytes'])}")
+        print(f"[{state}] 删除 {summary['removed']} 个日志，"
+              f"合计 {_size_text(summary['bytes'])}")
     else:
-        print(f"[{state}] 清空活动日志 {summary['active']} 个，"
-              f"删除轮转日志 {summary['removed']} 个，合计 {_size_text(summary['bytes'])}")
+        print(f"[{state}] 清空 {summary['cleared']} 个，删除 {summary['removed']} 个，"
+              f"合计 {_size_text(summary['bytes'])}")
     for failure in summary["failed"]:
         print("ERROR " + failure, file=sys.stderr)
     if not args.dry_run:
