@@ -25,8 +25,8 @@ import types
 import urllib.request
 from pathlib import Path
 
-VERSION = '3.16'
-DISPLAY_VERSION = 'v3.16'
+VERSION = '3.17'
+DISPLAY_VERSION = 'v3.17'
 ROOT = Path(__file__).resolve().parent
 SETTINGS = ROOT / 'settings.json'
 STATE = ROOT / 'backups'
@@ -925,6 +925,19 @@ class Toolbox:
                         f'合计 {module._size_text(summary["bytes"])}','ok')
             for failure in summary['failed']:
                 Console.say(failure,'error')
+            if Path('/var/log/journal').is_dir() and shutil.which('journalctl'):
+                Console.say(f'正在回收 journald（保留 {module.JOURNAL_SIZE}）…')
+                try:
+                    before=module.journal_usage()
+                    module._vacuum_journal(module.JOURNAL_SIZE,True,print)
+                    after=module.journal_usage()
+                    Console.say(f'journald：{before} → {after}','ok')
+                except OSError as exc:
+                    Console.say(f'journald 回收失败：{exc}','warn')
+            elif Path('/var/log/journal').is_dir():
+                Console.say('未找到 journalctl，跳过 journal 回收','warn')
+            else:
+                Console.say('journald 未使用持久化存储，跳过回收','info')
             audit('log-clean','failed' if summary['failed'] else 'success')
         except (BemanError,OSError,ValueError,TypeError,SyntaxError) as exc:
             audit('log-clean','failed')

@@ -26,6 +26,7 @@ from urllib.request import HTTPRedirectHandler, Request, build_opener
 POST_URL = os.environ.get("BEMAN_ALERT_URL", "")  # Optional HTTPS endpoint.
 
 CHUNK_SIZE = 1 << 20
+JOURNAL_SIZE = "100M"
 ARCHIVE_SUFFIXES = (".gz", ".xz", ".bz2", ".zst", ".lz4", ".zip", ".old", ".bak")
 LIVE_NAMES = frozenset({
     "syslog", "messages", "secure", "auth", "cron", "kern", "mail",
@@ -201,19 +202,26 @@ def wipe_targets(entries, *, apply=False, purge=False, truncate_only=False, emit
     return summary
 
 
+def journal_usage():
+    process = subprocess.run(["journalctl", "--disk-usage"], capture_output=True, text=True)
+    return (process.stdout or process.stderr).strip()
+
+
 def _vacuum_journal(size, apply, emit):
-    command = ["journalctl", "--vacuum-size=" + size]
+    commands = [["journalctl", "--rotate"], ["journalctl", "--vacuum-size=" + size]]
     if not apply:
-        emit("[预览] " + " ".join(command))
+        for command in commands:
+            emit("[预览] " + " ".join(command))
         return True
     if shutil.which("journalctl") is None:
         raise OSError("journalctl: 未找到命令")
-    process = subprocess.run(command, capture_output=True, text=True)
-    if process.stdout.strip():
-        emit(process.stdout.strip())
-    if process.returncode:
-        raise OSError(" ".join(command) + ": "
-                      + (process.stderr.strip() or str(process.returncode)))
+    for command in commands:
+        process = subprocess.run(command, capture_output=True, text=True)
+        if process.stdout.strip():
+            emit(process.stdout.strip())
+        if process.returncode:
+            raise OSError(" ".join(command) + ": "
+                          + (process.stderr.strip() or str(process.returncode)))
     return True
 
 
