@@ -21,12 +21,13 @@ import sys
 import syslog
 import tempfile
 import time
+import types
 import urllib.request
 from urllib.parse import urlsplit
 from pathlib import Path
 
-VERSION = '3.10'
-DISPLAY_VERSION = 'v3.10'
+VERSION = '3.11'
+DISPLAY_VERSION = 'v3.11'
 ROOT = Path('/opt/beman')
 SETTINGS = ROOT / 'settings.json'
 STATE = ROOT / 'backups'
@@ -95,6 +96,13 @@ def audit(operation, result):
         print('警告：无法写入系统审计日志',file=sys.stderr)
 
 
+def installer_digest(installer,name):
+    # Installer is the single release manifest for both file hashes.
+    matches=re.findall(('^%s="([a-f0-9]{64})"$'%name).encode(),installer,re.M)
+    need(len(matches)==1,'安装器缺少唯一的 '+name)
+    return matches[0].decode('ascii')
+
+
 def integrity_issues():
     # Diagnostic only: never prevent the administrator from stopping protection.
     issues=[]
@@ -115,11 +123,9 @@ def integrity_issues():
         if not BIN.is_symlink() or BIN.readlink()!=SELF:
             issues.append(str(BIN)+'：命令链接异常')
         installer=(ROOT/'install.sh').read_bytes()
-        matches=re.findall(rb'^PYTHON_SHA256="([a-f0-9]{64})"$',installer,re.M)
-        if len(matches)!=1 or hashlib.sha256(SELF.read_bytes()).hexdigest().encode()!=matches[0]:
+        if hashlib.sha256(SELF.read_bytes()).hexdigest()!=installer_digest(installer,'PYTHON_SHA256'):
             issues.append('本地主程序与安装器SHA256不一致')
-        alert_matches=re.findall(rb'^ALERT_SHA256="([a-f0-9]{64})"$',installer,re.M)
-        if len(alert_matches)!=1 or hashlib.sha256((ROOT/'kill.py').read_bytes()).hexdigest().encode()!=alert_matches[0]:
+        if hashlib.sha256((ROOT/'kill.py').read_bytes()).hexdigest()!=installer_digest(installer,'ALERT_SHA256'):
             issues.append('本地告警模块与安装器SHA256不一致')
         if Release.declared_version(installer,True)!=VERSION or Release.declared_version(SELF.read_bytes())!=VERSION:
             issues.append('本地版本声明不一致')
@@ -889,7 +895,28 @@ class Toolbox:
         Console.title('发送信息')
         url=os.environ.get('BEMAN_ALERT_URL','').strip()
         if not url:
-            Console.say('尚未配置 BEMAN_ALERT_URL，未发送','warn')
+            # Manual local test of the reviewed notification module. The module
+            # is hash-pinned by the installer and pinned to the no-endpoint
+            # path, so this never sends network traffic.
+            try:
+                path=Path(__file__).resolve().with_name('kill.py')
+                need(path.is_file() and not path.is_symlink(),'测试模块不存在或文件类型异常')
+                installer=Path(__file__).resolve().with_name('install.sh').read_bytes()
+                digest=installer_digest(installer,'ALERT_SHA256')
+                source=path.read_bytes()
+                need(hashlib.sha256(source).hexdigest()==digest,'测试模块与安装器声明不一致，请先核对版本')
+                module=types.ModuleType('kill')
+                exec(compile(source,str(path),'exec'),module.__dict__)
+                module.POST_URL=''
+                Console.say('正在调用 kill.py main()（模拟未命中白名单的登录）…')
+                result=module.main('test','192.0.2.1',user_allowed=False,ip_allowed=False)
+                need(isinstance(result,bool),'测试模块返回值类型异常')
+                print('main() 返回：'+repr(result))
+                Console.say('未配置 BEMAN_ALERT_URL，模块拒绝发送；本地测试未产生网络请求','ok')
+                audit('send-message-test','success')
+            except (BemanError,OSError,ValueError,TypeError,SyntaxError) as exc:
+                audit('send-message-test','failed')
+                Console.say(str(exc),'error')
             return
         try:
             target=urlsplit(url)

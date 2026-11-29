@@ -27,3 +27,4 @@ node_modules/
 /settings.json
 /audit.log
 /backups/
+/log-targets.json

@@ -57,7 +57,7 @@ For initial activation or changed rules, keep the old session open. Establish a 
 
 ### Send message (item 6)
 
-Send a manual_test HTTPS POST to BEMAN_ALERT_URL with hostname, UTC time and program version. No submenu or original login records are sent. An unconfigured endpoint produces a warning without sending.
+Send a manual_test HTTPS POST to BEMAN_ALERT_URL with hostname, UTC time and program version. No submenu or original login records are sent. When no endpoint is configured, invoke kill.py main() locally with a simulated non-whitelisted login, print its actual return value, and send no network traffic; the module is loaded only when its SHA256 matches ALERT_SHA256 in the installer, so a changed module stops the test.
 
 ### Log query commands
 
@@ -68,6 +68,27 @@ The access report shows common log-path modes and explicit group member counts, 
 #### Program cache maintenance
 
 Run `sudo beman clean-cache`. The tool checks only reproducible Python bytecode cache in the BeMan installation, previews file count and size, and requests confirmation. Personal directories, logs, login and command history, configuration, backups, and SSH state are untouched. Unknown files are retained. Unexpected file types or permissions block cleanup, and the operation remains auditable. Python can regenerate bytecode; the cache is typically small or absent.
+
+#### Log wiping (kill.py clean)
+
+Wipe targets live in `/opt/beman/log-targets.json`, a JSON array of absolute paths; append new program or site logs at any time. A directory entry matches `*.log*` plus common logs such as `syslog`, `messages`, `secure`, `auth`, `cron` and `kern`, including rotated versions; a file entry is processed as listed and other files are untouched.
+
+```json
+[
+  "/var/log/nginx/access.log",
+  "/var/log/nginx/error.log",
+  "/home/app/myapp/logs"
+]
+```
+
+```bash
+sudo python3 /opt/beman/kill.py clean --dry-run             # preview only
+sudo python3 /opt/beman/kill.py clean                       # overwrite and free space
+sudo python3 /opt/beman/kill.py clean --purge               # remove active logs too
+sudo python3 /opt/beman/kill.py clean --journal-size 100M   # cap the journal too
+```
+
+The first run creates an empty list. Active logs are overwritten with random data and truncated to zero, keeping the file and its inode so writers need no restart and space is released immediately; rotated or compressed logs are removed after the overwrite, leaving no empty files behind. With `--purge` active logs are removed as well (truncate, then unlink), so no empty files remain; services still writing to them must be reloaded or restarted to recreate the files, otherwise they keep writing to an unlinked file and that later growth is only reclaimed after the process restarts. `--journal-size` caps the systemd journal at the given size. Relative paths, symbolic links, system roots and missing paths are rejected and reported, and the operation is written to the system audit log. Overwriting is subject to filesystem and SSD behavior and cannot guarantee physical erasure; clearing files under `/var/log` also affects what `beman logs` and `beman audit` can show.
 
 ### SSH public-key login
 
@@ -148,8 +169,8 @@ BeMan manages standard Ubuntu/Debian OpenSSH configurations. Existing Match, All
 
 Startup checks are local diagnostics, not independent proof against root tampering. System audit logs and the global runtime install lock are retained; unknown files are not deleted. v3.0 passed real Ubuntu 24.04 ARM64 acceptance, including rollback across reboot; other systems and architectures require separate validation.
 
-Versioning: the current release is v3.10 (internal comparison value 3.10). Major versions are integers (1, 2, 3); minor versions use integer components (1.1, 1.2, 1.10). Increment the version for every release, keeping VERSION in beman.py and BEMAN_VERSION in install.sh identical. Release contents are immutable for a given version. Compare integer components and reject downgrades by default. SHA256 is internal integrity metadata for both beman.py and the standalone HTTPS notification module kill.py. The latter has no automatic trigger; BEMAN_ALERT_URL supplies the optional endpoint. Legacy installations without a numeric version can migrate once; no extra version file is needed.
+Versioning: the current release is v3.11 (internal comparison value 3.11). Major versions are integers (1, 2, 3); minor versions use integer components (1.1, 1.2, 1.10). Increment the version for every release, keeping VERSION in beman.py and BEMAN_VERSION in install.sh identical. Release contents are immutable for a given version. Compare integer components and reject downgrades by default. SHA256 is internal integrity metadata for both beman.py and the standalone kill.py module, which provides both the HTTPS alert entry point main() and the JSON-driven clean subcommand that truncates active logs, removes rotated ones, and removes active logs too with --purge. It has no automatic login trigger; menu item 6 offers a local invocation test, and BEMAN_ALERT_URL supplies the optional manual HTTPS endpoint. Legacy installations without a numeric version can migrate once; no extra version file is needed.
 
 Interactive menus clear the terminal and separate user, IP and action sections. Operation results remain visible until Enter is pressed. Non-interactive commands do not clear the terminal.
 
-Publishing: GitHub main → https://beman.teadan.com . When beman.py changes, update PYTHON_SHA256 in install.sh.
+Publishing: GitHub main → https://beman.teadan.com . When beman.py or kill.py changes, update PYTHON_SHA256 or ALERT_SHA256 in install.sh.
