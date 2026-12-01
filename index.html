@@ -47,12 +47,13 @@ layout: none
 <h1>BeMan v<span class="version-number">{{ release_number | escape }}</span></h1>
 <p class="tagline" data-zh="轻量级 Linux SSH 安全管理工具" data-en="Lightweight SSH security for Linux">轻量级 Linux SSH 安全管理工具</p>
 <p class="intro" data-zh="让服务器 SSH 安全管理更加简单。精确控制允许登录的用户和 IP，使用 OpenSSH 自身执行防护，无需常驻服务。" data-en="Make SSH access easier to manage. Allow only trusted users and IP addresses through OpenSSH itself, with no resident BeMan service.">让服务器 SSH 安全管理更加简单。精确控制允许登录的用户和 IP，使用 OpenSSH 自身执行防护，无需常驻服务。</p>
-<div class="compat"><span class="dot"></span><span data-zh="Ubuntu 22.04 / 24.04 · 兼容 Debian · systemd" data-en="Ubuntu 22.04 / 24.04 · Compatible Debian · systemd">Ubuntu 22.04 / 24.04 · 兼容 Debian · systemd</span></div>
+<div class="compat"><span class="dot"></span><span data-zh="Ubuntu 22.04 / 24.04 · Debian · macOS 客户端" data-en="Ubuntu 22.04 / 24.04 · Debian · macOS client">Ubuntu 22.04 / 24.04 · Debian · macOS 客户端</span></div>
 </div></section>
 <section class="install wrap" id="install"><h2 data-zh="一键安装 BeMan" data-en="Install BeMan">一键安装 BeMan</h2>
 <div class="command"><pre><span class="prompt" aria-hidden="true">$ </span><code id="install-command">wget --https-only --max-redirect=0 -O install.sh https://beman.teadan.com/install.sh &amp;&amp; bash install.sh</code></pre><button class="copy" id="copy" type="button"><svg width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="#i-copy"/></svg><span id="copy-label" data-zh="复制" data-en="Copy">复制</span></button></div>
 <p class="copy-status" id="copy-status" role="status" aria-live="polite"></p>
 <p class="install-note" data-zh="复制命令到 Linux 终端执行。安装器自动检测并安装缺失依赖，需要已有 wget、root 或 sudo 权限。首次安装 OpenSSH 可能启动 SSH 服务，BeMan 不会自动开启防护。" data-en="Paste into a Linux terminal. The installer detects and installs missing dependencies. Requires wget and root or sudo access. First-time OpenSSH installation may start SSH; BeMan does not activate protection automatically.">复制命令到 Linux 终端执行。安装器自动检测并安装缺失依赖，需要已有 wget、root 或 sudo 权限。首次安装 OpenSSH 可能启动 SSH 服务，BeMan 不会自动开启防护。</p>
+<p class="install-note"><span data-zh="macOS 客户端（无需 sudo）：" data-en="macOS client (no sudo):">macOS 客户端（无需 sudo）：</span> <code>curl -fS --proto '=https' -o install.sh https://beman.teadan.com/install.sh &amp;&amp; bash install.sh</code></p>
 <p class="install-note"><a href="/install.sh" data-zh="查看安装脚本" data-en="Inspect installer">查看安装脚本</a> · <a class="doclink" href="https://github.com/LeeYi-sen/BeMan/blob/main/README.md" data-zh="完整安装与使用说明" data-en="Installation and usage guide">完整安装与使用说明</a></p>
 </section>
 <section class="section" id="features"><div class="wrap"><div class="section-heading"><h2 data-zh="BeMan 能做什么？" data-en="What does BeMan do?">BeMan 能做什么？</h2><p data-zh="专注 SSH 安全管理，不引入多余的复杂性。" data-en="Focused on SSH security, without unnecessary complexity.">专注 SSH 安全管理，不引入多余的复杂性。</p></div>

@@ -25,8 +25,8 @@ import types
 import urllib.request
 from pathlib import Path
 
-VERSION = '3.20'
-DISPLAY_VERSION = 'v3.20'
+VERSION = '3.21'
+DISPLAY_VERSION = 'v3.21'
 ROOT = Path(__file__).resolve().parent
 SETTINGS = ROOT / 'settings.json'
 STATE = ROOT / 'backups'
@@ -822,6 +822,83 @@ class KeySetup:
         audit('key-setup','instructions-generated')
 
 
+class ClientToolbox:
+    @staticmethod
+    def target():
+        user=Console.ask('目标服务器已有 SSH 用户名（空行取消）：')
+        if not user: return None
+        host=Console.ask('服务器 IP 或域名（空行取消）：')
+        if not host: return None
+        raw=Console.ask('SSH 端口 [22]：') or '22'
+        need(raw.isascii() and raw.isdecimal() and len(raw)<=5,'SSH 端口无效')
+        port=int(raw)
+        KeySetup.commands(user,host,port)  # shared target validation
+        return user+'@'+host, str(port)
+
+    @staticmethod
+    def key(create=False):
+        key=Path.home()/'.ssh'/'id_ed25519'
+        pub=key.with_suffix('.pub')
+        for path in (key,pub):
+            need(not path.is_symlink(),'拒绝符号链接密钥：'+str(path))
+            if path.exists(): need(path.is_file(),'密钥文件类型异常：'+str(path))
+        if not key.exists() and not pub.exists() and create:
+            need(Console.ask('未发现 Ed25519 密钥，生成新密钥？[y/N]：').lower()=='y','已取消生成密钥')
+            key.parent.mkdir(mode=0o700,exist_ok=True)
+            need(not key.parent.is_symlink(),'请使用真实的 ~/.ssh 目录')
+            need(subprocess.run(['ssh-keygen','-t','ed25519','-f',str(key)]).returncode==0,'密钥生成失败')
+        need(key.is_file() and pub.is_file(),'缺少完整的 Ed25519 密钥对；请检查 ~/.ssh，不会覆盖已有文件')
+        need(not (key.stat().st_mode & 0o077),'私钥权限过宽，请检查后重试')
+        return key,pub
+
+    @classmethod
+    def connect(cls,deploy=False):
+        target=cls.target()
+        if target is None: return
+        destination,port=target
+        need(shutil.which('ssh'),'缺少 OpenSSH ssh')
+        if deploy:
+            need(shutil.which('ssh-copy-id') and shutil.which('ssh-keygen'),'缺少 ssh-copy-id 或 ssh-keygen')
+        key,pub=cls.key(create=deploy)
+        if deploy:
+            print('目标：'+destination+'  端口：'+port+'\n公钥：'+str(pub))
+            need(Console.ask('确认将自己的公钥部署到已获授权的账户？[y/N]：').lower()=='y','已取消部署')
+            audit('client-key-setup','requested')
+            Console.say('请核验服务器主机指纹，按 OpenSSH 提示输入账户密码（如需要）。')
+            result=subprocess.run(['ssh-copy-id','-i',str(pub),'-p',port,'-o','StrictHostKeyChecking=ask',destination])
+            if result.returncode:
+                audit('client-key-setup','failed')
+                raise BemanError('公钥部署未完成；现有 SSH 规则不变')
+        base=['ssh','-F','/dev/null','-p',port,'-o','IdentitiesOnly=yes','-o','IdentityAgent=none','-i',str(key),'-o','StrictHostKeyChecking=yes','-o','PreferredAuthentications=publickey','-o','PasswordAuthentication=no','-o','KbdInteractiveAuthentication=no']
+        verify=base+[destination,'true']
+        if subprocess.run(verify).returncode:
+            audit('client-key-setup' if deploy else 'client-key-test','verification-failed')
+            raise BemanError('公钥登录验证失败；如已部署公钥，请保留原会话并检查服务端授权')
+        audit('client-key-setup' if deploy else 'client-key-test','verified')
+        Console.say('公钥登录验证成功','ok')
+        print('登录命令：\n'+shlex.join(base+[destination]))
+
+    @classmethod
+    def menu(cls,setup=False):
+        need(os.geteuid()!=0,'客户端请以普通用户运行，不使用 sudo')
+        need(sys.stdin.isatty() and sys.stdout.isatty(),'客户端需要交互终端')
+        if setup:
+            cls.connect(deploy=True); return
+        while True:
+            Console.clear(); Console.title('BeMan Client '+DISPLAY_VERSION)
+            print('[1] 一键部署公钥登录\n[2] 查看本地公钥\n[3] 测试公钥登录\n[0] 退出')
+            try:
+                choice=Console.ask('请选择 [0-3]：')
+                if choice=='0': return
+                if choice=='1': cls.connect(deploy=True)
+                elif choice=='2': print(cls.key()[1].read_text().strip())
+                elif choice=='3': cls.connect()
+                else: Console.say('无效选项','warn')
+            except (BemanError,OSError,ValueError) as exc:
+                Console.say(str(exc),'error')
+            Console.pause()
+
+
 class Toolbox:
     @classmethod
     def startup(cls):
@@ -1192,13 +1269,17 @@ class Beman:
     @classmethod
     def main(cls):
         parser=argparse.ArgumentParser(description='BeMan SSH 安全管理')
-        parser.add_argument('operation',nargs='?',default='menu',choices=['menu','start','stop','restart','status','logs','audit','log-summary-ssh','log-summary-audit','log-status','clean-cache','check-update','update','version','init','check','confirm','rollback','rollback-pending','apply','reload','uninstall','key-setup'])
+        parser.add_argument('operation',nargs='?',default='menu',choices=['menu','start','stop','restart','status','logs','audit','log-summary-ssh','log-summary-audit','log-status','clean-cache','check-update','update','version','init','check','confirm','rollback','rollback-pending','apply','reload','uninstall','key-setup','client'])
         parser.add_argument('--version',action='version',version='BeMan '+DISPLAY_VERSION)
         parser.add_argument('--rollback-token',default='')
         parser.add_argument('--yes',action='store_true',help='明确确认卸载')
         parser.add_argument('--skip-auto-update',action='store_true',help=argparse.SUPPRESS)
         args=parser.parse_args(); op=args.operation
         if op=='version': print('BeMan '+DISPLAY_VERSION); return
+        if sys.platform=='darwin':
+            need(op in ('menu','client','key-setup'),'macOS 仅支持客户端功能；服务端功能需要 Linux/systemd')
+            ClientToolbox.menu(setup=op=='key-setup'); return
+        if op=='client': ClientToolbox.menu(); return
         if op=='key-setup': KeySetup.menu(); return
         root_check()
         # Keep accepting the old updater's --skip-auto-update argument.
@@ -1244,6 +1325,8 @@ if __name__=='__main__':
         if sensitive: audit(op,'requested')
         Beman.main()
         if sensitive: audit(op,'returned')
+    except (EOFError,KeyboardInterrupt):
+        print('\n已取消',file=sys.stderr); sys.exit(130)
     except (BemanError,OSError,ValueError,KeyError) as exc:
         if sensitive: audit(op,'failed')
         print('错误：'+str(exc),file=sys.stderr); sys.exit(1)

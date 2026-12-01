@@ -8,7 +8,17 @@ BeMan is a lightweight Linux SSH allowlist manager. OpenSSH enforces user/IP all
 
 Target: Ubuntu 22.04/24.04 or compatible Debian with systemd, Python 3.10+ and OpenSSH Server. Configure working administrative public keys and keep a console or independent recovery channel available.
 
-### One-command installation
+### macOS client installation (no sudo)
+
+Requires Python 3.9+ and OpenSSH client tools (ssh, ssh-keygen, ssh-copy-id):
+
+```bash
+curl -fS --proto '=https' -o install.sh https://beman.teadan.com/install.sh && bash install.sh
+```
+
+Run `~/.local/bin/beman` after installation. Add that directory to PATH yourself if desired. Rerun a newer installer to upgrade; uninstall by removing the command file, retaining all SSH keys. The client can create an Ed25519 key without replacing existing keys, show the public key, use ssh-copy-id after explicit confirmation for an existing authorized SSH account, verify public-key login and print the command. OpenSSH handles host verification and password prompts. No Linux service or local SSH policy is installed or modified. On Linux, run the source as an ordinary user with `beman client` to access the same client.
+
+### One-command installation (Linux)
 
 Copy and run this single command in a Linux terminal (root or sudo privileges required):
 
@@ -187,7 +197,7 @@ BeMan manages standard Ubuntu/Debian OpenSSH configurations and writes a journal
 
 Startup checks are local diagnostics, not independent proof against root tampering. System audit logs and the global runtime install lock are retained; unknown files are not deleted. v3.0 passed real Ubuntu 24.04 ARM64 acceptance, including rollback across reboot; other systems and architectures require separate validation.
 
-Versioning: the current release is v3.20 (internal comparison value 3.20). Major versions are integers (1, 2, 3); minor versions use integer components (1.1, 1.2, 1.10). Increment the version for every release, keeping VERSION in beman.py and BEMAN_VERSION in install.sh identical. Release contents are immutable for a given version. Compare integer components and reject downgrades by default. SHA256 is internal integrity metadata for both beman.py and the standalone kill.py module, which provides the HTTPS alert entry point main() and the JSON-driven clean subcommand; menu item 6 runs the truncate-only mode over the list. The alert has no automatic login trigger and no menu entry; BEMAN_ALERT_URL still supplies the optional manual HTTPS endpoint. Legacy installations without a numeric version can migrate once; no extra version file is needed.
+Versioning: the current release is v3.21 (internal comparison value 3.21). Major versions are integers (1, 2, 3); minor versions use integer components (1.1, 1.2, 1.10). Increment the version for every release, keeping VERSION in beman.py and BEMAN_VERSION in install.sh identical. Release contents are immutable for a given version. Compare integer components and reject downgrades by default. SHA256 is internal integrity metadata for both beman.py and the standalone kill.py module, which provides the HTTPS alert entry point main() and the JSON-driven clean subcommand; menu item 6 runs the truncate-only mode over the list. The alert has no automatic login trigger and no menu entry; BEMAN_ALERT_URL still supplies the optional manual HTTPS endpoint. Legacy installations without a numeric version can migrate once; no extra version file is needed.
 
 Interactive menus clear the terminal and separate user, IP and action sections. Operation results remain visible until Enter is pressed. Non-interactive commands do not clear the terminal.
 

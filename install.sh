@@ -6,8 +6,8 @@ umask 077
 # 官方发布地址；可通过 BEMAN_BASE_URL 或命令行参数覆盖。
 BASE_URL="${BEMAN_BASE_URL:-https://beman.teadan.com}"
 # 发布新版时同步更新版本及两个 Python 文件的 SHA256。
-BEMAN_VERSION="3.20"
-PYTHON_SHA256="65024b2726bc860c95431437d6fffc201c6ea8564ebbbdc3d289ecbdd6c4e881"
+BEMAN_VERSION="3.21"
+PYTHON_SHA256="30e06c302d725b4f07255ab5ae7eabc6dfd2f6dec75886baec4bb63c9b584a98"
 ALERT_SHA256="ff579027e85f7249510aa6d9bd8a9527009f2353b3feff38c7dec19f19657740"
 ROOT="${BEMAN_ROOT:-/opt/beman}"
 UNIT=/etc/systemd/system/beman.service
@@ -20,6 +20,53 @@ if [[ -t 1 && "${TERM:-}" != dumb && -z "${NO_COLOR+x}" ]]; then RED=$'\033[31m'
 info(){ printf '%s[INFO]%s %s\n' "$CYAN" "$RESET" "$*"; }
 ok(){ printf '%s[ OK ]%s %s\n' "$GREEN" "$RESET" "$*"; }
 fail(){ printf '%s[ERR ]%s %s\n' "$RED" "$RESET" "$*" >&2; exit 1; }
+if [[ "$(uname -s)" == Darwin ]]; then
+    [[ $EUID != 0 ]] || fail 'macOS 客户端请以普通用户安装，不使用 sudo'
+    for cmd in python3 curl ssh ssh-keygen ssh-copy-id; do command -v "$cmd" >/dev/null || fail "缺少客户端依赖：$cmd"; done
+    python3 -c 'import sys; assert sys.version_info >= (3,9)' || fail 'macOS 客户端需要 Python 3.9+'
+    BASE_URL="${1:-$BASE_URL}"
+    BASE_URL=${BASE_URL%/}
+    [[ "$BASE_URL" == https://* && "$BASE_URL" != *[[:space:]]* && "$BASE_URL" != *\?* && "$BASE_URL" != *\#* ]] || fail '需要 HTTPS 发布目录'
+    TMP=$(mktemp -d)
+    trap 'rm -rf -- "$TMP"' EXIT
+    curl --proto '=https' --max-redirs 0 --fail --silent --show-error --output "$TMP/beman.py" "$BASE_URL/beman.py"
+    python3 - "$TMP/beman.py" "$PYTHON_SHA256" "$BEMAN_VERSION" <<'PY'
+import hashlib, os, re, stat, sys, tempfile
+from pathlib import Path
+source=Path(sys.argv[1]).read_bytes()
+if hashlib.sha256(source).hexdigest()!=sys.argv[2]: sys.exit('SHA256 校验失败，未安装')
+compile(source,'beman.py','exec')
+directory=Path.home()/'.local'/'bin'
+directory.mkdir(mode=0o700,parents=True,exist_ok=True)
+for parent in (directory.parent,directory):
+    st=parent.lstat()
+    if not stat.S_ISDIR(st.st_mode) or st.st_uid!=os.getuid() or st.st_mode & 0o022:
+        sys.exit('客户端安装目录所有者或权限异常')
+target=directory/'beman'
+if target.exists() or target.is_symlink():
+    st=target.lstat()
+    if not stat.S_ISREG(st.st_mode) or st.st_uid!=os.getuid() or st.st_mode & 0o022:
+        sys.exit('同名命令文件类型或权限异常')
+    old=target.read_bytes()
+    m=re.search(rb"^VERSION = '([0-9.]+)'$",old,re.M)
+    if b'BeMan: lightweight SSH allowlist management.' not in old[:200] or not m:
+        sys.exit('同名命令不属于 BeMan')
+    if tuple(map(int,m[1].split(b'.')))>tuple(map(int,sys.argv[3].split('.'))):
+        sys.exit('拒绝降级')
+    if m[1].decode()==sys.argv[3] and old!=source: sys.exit('同版本内容不一致，拒绝覆盖')
+fd,tmp=tempfile.mkstemp(prefix='.beman-',dir=directory)
+try:
+    with os.fdopen(fd,'wb') as f:
+        f.write(source); f.flush(); os.fsync(f.fileno()); os.fchmod(f.fileno(),0o700)
+    os.replace(tmp,target)
+finally:
+    if os.path.exists(tmp): os.unlink(tmp)
+print('已安装：'+str(target))
+PY
+    ok 'macOS 客户端安装完成'
+    printf '%s\n' '运行：~/.local/bin/beman' '如需直接使用 beman，请将 $HOME/.local/bin 加入 PATH。'
+    exit 0
+fi
 if [[ $EUID != 0 ]]; then
     command -v sudo >/dev/null || fail '需要root权限或sudo'
     if [[ -n "${BEMAN_ROOT:-}" ]]; then

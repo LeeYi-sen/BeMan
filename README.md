@@ -8,7 +8,17 @@ BeMan 是轻量级 Linux SSH 白名单管理工具。使用 OpenSSH 自身执行
 
 适用于 Ubuntu 22.04/24.04 或兼容 Debian（systemd、Python 3.10+、OpenSSH Server）。先配置可用的管理公钥，并保留本地控制台或独立恢复通道。
 
-### 一键安装
+### macOS 客户端安装（无需 sudo）
+
+需要 Python 3.9+ 和系统 OpenSSH 客户端（ssh、ssh-keygen、ssh-copy-id）。使用 curl 下载安装器：
+
+```bash
+curl -fS --proto '=https' -o install.sh https://beman.teadan.com/install.sh && bash install.sh
+```
+
+安装到 `~/.local/bin/beman`，运行 `~/.local/bin/beman` 即可打开客户端菜单。若需要直接输入 beman，请自行将该目录加入 PATH。再次执行新版安装器即可升级；卸载时只需删除该命令文件，原有密钥保留。客户端支持生成 Ed25519 密钥（不会覆盖已有密钥）、查看公钥、经用户确认使用 ssh-copy-id 部署到已有授权 SSH 账户、验证公钥登录并返回登录命令。密码与主机指纹确认由 OpenSSH 交互处理。客户端不会安装 Linux 系统服务、修改本机 SSH 服务或白名单。Linux 也可执行 `beman client` 进入客户端菜单（以普通用户运行源码即可）。
+
+### 一键安装（Linux）
 
 复制以下一条命令到 Linux 终端执行（需要 root 或 sudo 权限）：
 
@@ -187,7 +197,7 @@ BeMan 仅管理标准 Ubuntu/Debian OpenSSH 配置，并在安装时写入 journ
 
 启动检查属于本地诊断，不是对 root 篡改的独立证明。系统审计日志与全局运行时安装锁保留；未知文件不删除。v3.0 已在 Ubuntu 24.04 ARM64 上通过实机验收（包括跨重启回滚）；其他系统及架构仍需分别验收。
 
-版本规则：当前版本为 v3.20（内部比较值 3.20），大版本用整数（1、2、3），小版本用整数段（1.1、1.2、1.10）。每次正式发布必须提高版本号，并同步 beman.py 的 VERSION 与 install.sh 的 BEMAN_VERSION；同版本发布文件不可变更。按整数段比较，默认拒绝降级。SHA256 只用于内部文件校验。旧版无数字版本号时可一次性迁移至新版，不需要新增版本文件。
+版本规则：当前版本为 v3.21（内部比较值 3.21），大版本用整数（1、2、3），小版本用整数段（1.1、1.2、1.10）。每次正式发布必须提高版本号，并同步 beman.py 的 VERSION 与 install.sh 的 BEMAN_VERSION；同版本发布文件不可变更。按整数段比较，默认拒绝降级。SHA256 只用于内部文件校验。旧版无数字版本号时可一次性迁移至新版，不需要新增版本文件。
 
 交互菜单自动清屏，用户、IP 与操作区分别使用分割线；操作结果保留至按 Enter 返回。非交互命令不清屏。
 
