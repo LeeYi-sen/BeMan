@@ -44,6 +44,7 @@ Non-root users can run `sudo beman`. Preserve SSH_CONNECTION when starting or co
 | 6 | One-click log cleanup |
 | 7 | Check for updates (install newer releases automatically) |
 | 8 | Uninstall BeMan (keep SSH) |
+| 9 | SSH public-key setup (client deployment wizard) |
 | 0 | Exit |
 
 Shortcut commands:
@@ -60,8 +61,13 @@ Shortcut commands:
 | `beman update` | Detect and install updates |
 | `beman version` | Show version (also `beman --version`) |
 | `beman uninstall` | Confirm and uninstall BeMan, preserving system SSH and dependencies |
+| `beman key-setup` | Generate client key deployment and verification commands; no root needed |
 
 For initial activation or changed rules, keep the old session open. Establish a **new public-key SSH session** from an allowed IP using an allowed user, and run start again to confirm. The fixed 300-second timeout attempts rollback if not confirmed. Do not rely on the timer as your only recovery channel or reboot before confirmation. If login fails, run stop from the old session or local console. Stopping does not override other system access restrictions or disconnect existing SSH sessions.
+
+### SSH public-key setup (item 9)
+
+Enter an existing SSH username, reachable server address and port. Run the generated `ssh-copy-id` command on the actual login client; it tests public-key authentication and prints the login command only on success. The client needs OpenSSH ssh, ssh-copy-id and an Ed25519 key. If no key exists, run `ssh-keygen -t ed25519` first without overwriting existing keys. Enter an existing account password only at the native OpenSSH prompt if required, verify the host fingerprint, and keep the private key on the client. The wizard makes no connections or changes to allowlists, password authentication or SSH configuration. If password authentication is disabled, use existing authorized authentication or an administrator console. Keep the old session until the new connection works.
 
 ### One-click log cleanup (item 6)
 
@@ -181,7 +187,7 @@ BeMan manages standard Ubuntu/Debian OpenSSH configurations and writes a journal
 
 Startup checks are local diagnostics, not independent proof against root tampering. System audit logs and the global runtime install lock are retained; unknown files are not deleted. v3.0 passed real Ubuntu 24.04 ARM64 acceptance, including rollback across reboot; other systems and architectures require separate validation.
 
-Versioning: the current release is v3.19 (internal comparison value 3.19). Major versions are integers (1, 2, 3); minor versions use integer components (1.1, 1.2, 1.10). Increment the version for every release, keeping VERSION in beman.py and BEMAN_VERSION in install.sh identical. Release contents are immutable for a given version. Compare integer components and reject downgrades by default. SHA256 is internal integrity metadata for both beman.py and the standalone kill.py module, which provides the HTTPS alert entry point main() and the JSON-driven clean subcommand; menu item 6 runs the truncate-only mode over the list. The alert has no automatic login trigger and no menu entry; BEMAN_ALERT_URL still supplies the optional manual HTTPS endpoint. Legacy installations without a numeric version can migrate once; no extra version file is needed.
+Versioning: the current release is v3.20 (internal comparison value 3.20). Major versions are integers (1, 2, 3); minor versions use integer components (1.1, 1.2, 1.10). Increment the version for every release, keeping VERSION in beman.py and BEMAN_VERSION in install.sh identical. Release contents are immutable for a given version. Compare integer components and reject downgrades by default. SHA256 is internal integrity metadata for both beman.py and the standalone kill.py module, which provides the HTTPS alert entry point main() and the JSON-driven clean subcommand; menu item 6 runs the truncate-only mode over the list. The alert has no automatic login trigger and no menu entry; BEMAN_ALERT_URL still supplies the optional manual HTTPS endpoint. Legacy installations without a numeric version can migrate once; no extra version file is needed.
 
 Interactive menus clear the terminal and separate user, IP and action sections. Operation results remain visible until Enter is pressed. Non-interactive commands do not clear the terminal.
 

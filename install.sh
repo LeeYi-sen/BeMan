@@ -6,8 +6,8 @@ umask 077
 # 官方发布地址；可通过 BEMAN_BASE_URL 或命令行参数覆盖。
 BASE_URL="${BEMAN_BASE_URL:-https://beman.teadan.com}"
 # 发布新版时同步更新版本及两个 Python 文件的 SHA256。
-BEMAN_VERSION="3.19"
-PYTHON_SHA256="f2ed634a6ecc5961e121484e027e2a333944451a225c6c05f1f662cbaa8d2893"
+BEMAN_VERSION="3.20"
+PYTHON_SHA256="65024b2726bc860c95431437d6fffc201c6ea8564ebbbdc3d289ecbdd6c4e881"
 ALERT_SHA256="ff579027e85f7249510aa6d9bd8a9527009f2353b3feff38c7dec19f19657740"
 ROOT="${BEMAN_ROOT:-/opt/beman}"
 UNIT=/etc/systemd/system/beman.service

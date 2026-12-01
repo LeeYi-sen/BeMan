@@ -25,8 +25,8 @@ import types
 import urllib.request
 from pathlib import Path
 
-VERSION = '3.19'
-DISPLAY_VERSION = 'v3.19'
+VERSION = '3.20'
+DISPLAY_VERSION = 'v3.20'
 ROOT = Path(__file__).resolve().parent
 SETTINGS = ROOT / 'settings.json'
 STATE = ROOT / 'backups'
@@ -776,6 +776,52 @@ class CacheMaintenance:
         Console.say(f'已清理 {len(preview)} 个缓存文件（文件大小合计 {total} 字节）', 'ok')
 
 
+class KeySetup:
+    @staticmethod
+    def commands(username, host, port):
+        need(re.fullmatch(r'[A-Za-z_][A-Za-z0-9_.-]{0,63}',username) is not None,'用户名无效')
+        try:
+            address=ipaddress.ip_address(host)
+            need('%' not in host,'请使用不含区域标识的 IP 或域名')
+            host=str(address)
+        except ValueError:
+            need(len(host)<=253 and all(re.fullmatch(r'[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?',part) for part in host.rstrip('.').split('.')),'服务器 IP 或域名无效')
+        need(isinstance(port,int) and 1<=port<=65535,'SSH 端口无效')
+        target=shlex.quote(username+'@'+host)
+        key='"$HOME/.ssh/id_ed25519"'
+        options=f'-p {port} -o IdentitiesOnly=yes -i {key}'
+        login=f'ssh {options} {target}'
+        verify=(f'ssh {options} -o StrictHostKeyChecking=yes '
+                f'-o PreferredAuthentications=publickey -o PasswordAuthentication=no '
+                f'-o KbdInteractiveAuthentication=no {target} true')
+        deploy=(f'ssh-copy-id -i {key}.pub -p {port} -o StrictHostKeyChecking=ask {target}'
+                f' && {verify} && printf \'%s\\n\' {shlex.quote(login)}')
+        return deploy,login
+
+    @classmethod
+    def menu(cls):
+        need(sys.stdin.isatty() and sys.stdout.isatty(),'请在交互终端执行公钥部署向导')
+        Console.clear()
+        Console.title('一键部署 SSH 公钥登录')
+        Console.say('在实际登录服务器的客户端执行生成的命令；私钥始终保留在客户端。')
+        username=Console.ask('目标服务器已有 SSH 用户名（空行取消）：')
+        if not username: return
+        host=Console.ask('服务器可访问 IP 或域名（空行取消）：')
+        if not host: return
+        connection=os.environ.get('SSH_CONNECTION','').split()
+        default=connection[3] if len(connection)==4 and connection[3].isdecimal() and 1<=int(connection[3])<=65535 else '22'
+        raw=Console.ask(f'SSH 端口 [{default}]：') or default
+        need(raw.isascii() and raw.isdecimal() and len(raw)<=5,'SSH 端口无效')
+        deploy,login=cls.commands(username,host,int(raw))
+        print('\n1. 客户端若还没有 Ed25519 密钥，先执行 ssh-keygen -t ed25519（不要覆盖现有密钥）。')
+        print('2. 在客户端复制执行下列部署命令；按 OpenSSH 提示核验主机指纹并输入现有账户密码（如需要）：\n')
+        print(deploy)
+        print('\n3. 只有公钥登录测试成功后，客户端才会输出登录命令。')
+        print('预期登录命令：'+login)
+        Console.say('当前只生成命令，未连接或修改服务器；保留现有 SSH 会话。若密码登录已禁用，请使用现有授权认证或管理员控制台。','warn')
+        audit('key-setup','instructions-generated')
+
+
 class Toolbox:
     @classmethod
     def startup(cls):
@@ -956,11 +1002,11 @@ class Toolbox:
             state,code=Beman.summary()
             print('\n'+Console.color('BeMan '+DISPLAY_VERSION,'1;36')+'  /  '+Console.color(state,code))
             Console.divider()
-            for label,code in [('1  启动 / 确认防护','32'),('2  停止防护','31'),('3  重启防护','33'),('4  查看状态','34'),('5  白名单管理','34'),('6  一键清理日志','34'),('7  检查更新','34'),('8  一键卸载 BeMan','31'),('0  退出','90')]:
+            for label,code in [('1  启动 / 确认防护','32'),('2  停止防护','31'),('3  重启防护','33'),('4  查看状态','34'),('5  白名单管理','34'),('6  一键清理日志','34'),('7  检查更新','34'),('8  一键卸载 BeMan','31'),('9  一键部署公钥登录','34'),('0  退出','90')]:
                 print(Console.color('['+label[0]+']'+label[1:],code))
             Console.divider()
             try:
-                choice=Console.ask('请选择 [0-8]：')
+                choice=Console.ask('请选择 [0-9]：')
                 if choice=='0': return
                 if choice in ('1','2','3','4'):
                     Console.clear()
@@ -978,6 +1024,8 @@ class Toolbox:
                     else: continue
                 elif choice=='7':
                     cls.update_menu()
+                elif choice=='9':
+                    KeySetup.menu()
                 else: Console.say('无效选项','warn')
                 Console.pause()
             except (EOFError,KeyboardInterrupt):
@@ -1144,13 +1192,14 @@ class Beman:
     @classmethod
     def main(cls):
         parser=argparse.ArgumentParser(description='BeMan SSH 安全管理')
-        parser.add_argument('operation',nargs='?',default='menu',choices=['menu','start','stop','restart','status','logs','audit','log-summary-ssh','log-summary-audit','log-status','clean-cache','check-update','update','version','init','check','confirm','rollback','rollback-pending','apply','reload','uninstall'])
+        parser.add_argument('operation',nargs='?',default='menu',choices=['menu','start','stop','restart','status','logs','audit','log-summary-ssh','log-summary-audit','log-status','clean-cache','check-update','update','version','init','check','confirm','rollback','rollback-pending','apply','reload','uninstall','key-setup'])
         parser.add_argument('--version',action='version',version='BeMan '+DISPLAY_VERSION)
         parser.add_argument('--rollback-token',default='')
         parser.add_argument('--yes',action='store_true',help='明确确认卸载')
         parser.add_argument('--skip-auto-update',action='store_true',help=argparse.SUPPRESS)
         args=parser.parse_args(); op=args.operation
         if op=='version': print('BeMan '+DISPLAY_VERSION); return
+        if op=='key-setup': KeySetup.menu(); return
         root_check()
         # Keep accepting the old updater's --skip-auto-update argument.
         if op=='menu': Toolbox.menu(); return
